@@ -1,0 +1,92 @@
+allowEvents: true
+rabbitmqPrometheusMonitoring: true
+global:
+  tls:
+    enabled: true
+operator:
+  enableClusterRestart: true
+disasterRecovery:
+  httpAuth:
+    enabled: true
+  mode: active
+  region: region-1
+rabbitmq:
+  hostpath_configuration: true
+  ipv6_enabled: true
+  ldap:
+    enabled: true
+    enableSsl: true
+    server: ldap.example.com
+    port: 636
+    log: true
+    dnAttribute: cn
+    base: dc=example,dc=com
+    dn:
+      usernameDn: cn=admin,dc=example,dc=com
+      passwordDn: example-password
+    sslOptions:
+      trustedCerts:
+        ca.crt: ZmFrZS1jYQ==
+  queueMigration:
+    enabled: true
+  custom_params:
+    rabbitmq_default_user: admin
+    rabbitmq_default_password: admin
+  volumes:
+    - pv-rabbitmq-1
+    - pv-rabbitmq-2
+    - pv-rabbitmq-3
+  nodes:
+    - node-1
+    - node-2
+    - node-3
+  ingress:
+    enabled: true
+    host: rabbitmq.example.com
+  selectors:
+    - rabbitmq-node=1
+    - rabbitmq-node=2
+    - rabbitmq-node=3
+  disruptionBudget:
+    enabled: true
+  nodePortService:
+    install: true
+    amqpNodePort: 30672
+    mgmtNodePort: 30673
+  perQueueMetrics: true
+tests:
+  runTests: true
+  atpReport:
+    enabled: true
+    atpStorage:
+      bucket: example-atp-bucket
+      username: example-key-id
+      password: example-key-secret
+backupDaemon:
+  enabled: true
+  storageClass: standard
+  s3:
+    enabled: true
+    sslCert: ZmFrZS1zMy1jYQ==
+    url: https://s3.example.com
+    bucket: rabbitmq-backups
+    keyId: example-key-id
+    keySecret: example-key-secret
+  s3Aliases:
+    - name: secondary
+      spec:
+        default: true
+        storageProvider: aws
+        storageServerUrl: https://s3-secondary.example.com
+        storageBucket: rabbitmq-backups-secondary
+        storageRegion: region-1
+        storageUsername: example-key-id
+      secretContent:
+        storagePassword: example-key-secret
+telegraf:
+  install: true
+  influxdbUrl: https://influxdb.example.com
+  influxdbDatabase: rabbit_database
+  influxdbUser: admin
+  influxdbPassword: example-password
+GATEWAY_SYSTEM_TYPE: legacy-ingress,gateway-api-default

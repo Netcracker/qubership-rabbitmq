@@ -1,5 +1,9 @@
 lockfile_version: '1'
-apm_version: 0.35.0
+apm_version: 0.39.1
+manifest_targets:
+- claude
+- copilot
+- cursor
 dependencies:
 - repo_url: _local/troubleshoot-rabbitmq
   name: troubleshoot-rabbitmq
@@ -31,6 +35,32 @@ dependencies:
   local_path: ./agent-packages/troubleshoot-rabbitmq/
   content_hash: sha256:576ee3f00a4fcab96fddd1b74f1316e2f704a6a11c7026a4d86a4e4eaf1a8ece
   is_dev: true
+- repo_url: _local/validate-helm-chart
+  name: validate-helm-chart
+  version: 1.0.0
+  package_type: apm_package
+  deployed_files:
+  - .agents/skills/validate-helm-chart
+  - .agents/skills/validate-helm-chart/SKILL.md
+  - .claude/rules/validate-helm-chart.md
+  - .claude/skills/validate-helm-chart
+  - .claude/skills/validate-helm-chart/SKILL.md
+  - .cursor/rules/validate-helm-chart.mdc
+  - .github/instructions/validate-helm-chart.instructions.md
+  deployed_file_hashes:
+    .agents/skills/validate-helm-chart/SKILL.md: sha256:dadffc6113edc54d1da439fb2548a533a1b003a294db6da4e15f0a62cbbb6ac6
+    .claude/rules/validate-helm-chart.md: sha256:541d0c01a648a16d9ce2740a4539646eb881cc971521498269c8e99996c8f061
+    .claude/skills/validate-helm-chart/SKILL.md: sha256:dadffc6113edc54d1da439fb2548a533a1b003a294db6da4e15f0a62cbbb6ac6
+    .cursor/rules/validate-helm-chart.mdc: sha256:482077ce3ca1340c6da9011b4874d2fcca40771ca44c96dd8c43e7dc4987a7be
+    .github/instructions/validate-helm-chart.instructions.md: sha256:6df21358e5c6b5280ffd3abd5e3df20df616b5cf31c240ca2eae4c75459608ba
+  source: local
+  local_path: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:4ea215009d0960b6052416bdbe2d180f129b7acc346fe0f5cad5f2eb3eaaaf9a
+  is_dev: true
+  package_targets:
+  - claude
+  - copilot
+  - cursor
 deployments:
 - kind: project-relative
   target: claude
@@ -41,6 +71,15 @@ deployments:
   - ./agent-packages/troubleshoot-rabbitmq/
   active_owner: ./agent-packages/troubleshoot-rabbitmq/
   content_hash: sha256:0d06cafc7349d8ad0a62df27f683abbdb5e1addc9d4fe44ce62b769d8627bcc5
+- kind: project-relative
+  target: claude
+  value: .claude/rules/validate-helm-chart.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:541d0c01a648a16d9ce2740a4539646eb881cc971521498269c8e99996c8f061
 - kind: project-relative
   target: claude
   value: .claude/skills/troubleshoot-rabbitmq
@@ -77,6 +116,24 @@ deployments:
   - ./agent-packages/troubleshoot-rabbitmq/
   active_owner: ./agent-packages/troubleshoot-rabbitmq/
   content_hash: sha256:62dafda1632cb790a6ad82369dd4a325ce7a343f789ca68679e26526e1c07245
+- kind: project-relative
+  target: claude
+  value: .claude/skills/validate-helm-chart
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/validate-helm-chart/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:dadffc6113edc54d1da439fb2548a533a1b003a294db6da4e15f0a62cbbb6ac6
 - kind: project-relative
   target: copilot
   value: .agents/skills/troubleshoot-rabbitmq
@@ -115,6 +172,24 @@ deployments:
   content_hash: sha256:62dafda1632cb790a6ad82369dd4a325ce7a343f789ca68679e26526e1c07245
 - kind: project-relative
   target: copilot
+  value: .agents/skills/validate-helm-chart
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: null
+- kind: project-relative
+  target: copilot
+  value: .agents/skills/validate-helm-chart/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:dadffc6113edc54d1da439fb2548a533a1b003a294db6da4e15f0a62cbbb6ac6
+- kind: project-relative
+  target: copilot
   value: .github/instructions/troubleshoot-rabbitmq.instructions.md
   runtime: null
   scope: project
@@ -122,6 +197,15 @@ deployments:
   - ./agent-packages/troubleshoot-rabbitmq/
   active_owner: ./agent-packages/troubleshoot-rabbitmq/
   content_hash: sha256:875387e3bb0c70d94f35a1b0529c3e7fd60cca8eb39ed127d507b9a785928d2f
+- kind: project-relative
+  target: copilot
+  value: .github/instructions/validate-helm-chart.instructions.md
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:6df21358e5c6b5280ffd3abd5e3df20df616b5cf31c240ca2eae4c75459608ba
 - kind: project-relative
   target: cursor
   value: .cursor/rules/troubleshoot-rabbitmq.mdc
@@ -131,3 +215,12 @@ deployments:
   - ./agent-packages/troubleshoot-rabbitmq/
   active_owner: ./agent-packages/troubleshoot-rabbitmq/
   content_hash: sha256:226e30fd24108755afa79e308ddfc13bb30e22229c953d82fb8752c5aac7c236
+- kind: project-relative
+  target: cursor
+  value: .cursor/rules/validate-helm-chart.mdc
+  runtime: null
+  scope: project
+  owners:
+  - ./agent-packages/validate-helm-chart/
+  active_owner: ./agent-packages/validate-helm-chart/
+  content_hash: sha256:482077ce3ca1340c6da9011b4874d2fcca40771ca44c96dd8c43e7dc4987a7be

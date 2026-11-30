@@ -1,0 +1,9 @@
+operator:
+  restartScheduler:
+    enabled: false
+rabbitmq:
+  custom_params:
+    rabbitmq_default_user: admin
+    rabbitmq_default_password: admin
+statusProvisioner:
+  enabled: false
