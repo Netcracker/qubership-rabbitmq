@@ -2,7 +2,6 @@
 description: Project overview and coding rules for qubership-rabbitmq.
 applyTo: "**/*"
 ---
-
 ### Project overview
 
 Qubership RabbitMQ: Kubernetes deployment of RabbitMQ managed by a Python
@@ -19,9 +18,7 @@ Qubership RabbitMQ: Kubernetes deployment of RabbitMQ managed by a Python
 
 - Unit tests: `cd operator && python -m unittest test_upgrade_path.py`
 - Helm chart lint: `helm lint operator/charts/helm/rabbitmq`
-- Deploy: `helm install rabbitmq ./operator/charts/helm/rabbitmq -f sample.yaml -n <namespace>`
-- Integration tests are Robot Framework suites in `operator/operator-robot-image/robot`, run in CI (`.github/workflows`).
-- Add or update tests for the code you change.
+- Add or update tests for the code you change, using Robot framework.
 
 ### Code rules
 
@@ -35,5 +32,5 @@ Qubership RabbitMQ: Kubernetes deployment of RabbitMQ managed by a Python
 
 - Use Conventional Commits for PR titles and commits (`feat:`, `fix:`, `docs:`).
 - Fill in `.github/PULL_REQUEST_TEMPLATE.md`.
-- Run unit tests and helm lint before committing.
+- helm lint before committing.
 - Edit `.apm/instructions/*.instructions.md`, not `AGENTS.md`; regenerate with `apm compile`.
