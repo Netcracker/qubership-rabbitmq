@@ -47,68 +47,68 @@ Kill All Pods
     Clean User
     Clean Vhost
 
-Verify Password Applied
+Password In Secret Equals
     [Arguments]  ${password}
     ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
     ${current_password}=  Get Password From Secret  ${secret}
     Should Be Equal As Strings  ${current_password}  ${password}
-    ${alive}=  Check Management Auth With Password  ${password}
-    Should Be True  ${alive}
+
+Verify Password On All Nodes
+    [Arguments]  ${password}
+    Get All Rabbit Pods
+    Should Not Be Empty  ${pod_names}  no RabbitMQ pods to check the password on
+    ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
+    ${username}=  Get User From Secret  ${secret}
+    FOR  ${pod}  IN  @{pod_names}
+        ${result}  ${error}=  Execute Command In Pod  ${pod}  ${NAMESPACE}
+        ...  curl -s -o /dev/null -w '%{http_code}' -u '${username}:${password}' http://127.0.0.1:15672/api/overview
+        Should Contain  ${result}  200
+        ...  node ${pod} does not accept the password: result=${result} error=${error}
+    END
+
+Verify Password Applied
+    [Arguments]  ${password}
+    Password In Secret Equals  ${password}
+    Verify Password On All Nodes  ${password}
 
 Verify RabbitMQ Accepts Password
     [Arguments]  ${password}
-    ${alive}=  Check Management Auth With Password  ${password}
-    Should Be True  ${alive}
+    Verify Password On All Nodes  ${password}
 
 Wait Until Cluster Is Ready
     ${replicas}=  Get Rabbitmq Replicas
     Wait Until Keyword Succeeds  20 min  20 s  Check Cluster  ${replicas}
 
-Verify Password On All Nodes
-    [Arguments]  ${password}
-    # The service level check round-robins over the nodes, so a single node
-    # that did not pick up the password can hide behind a green check; verify
-    # every node on its own management port (CPCAP-16358).
-    Get All Rabbit Pods
-    ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
-    ${username}=  Get User From Secret  ${secret}
-    FOR  ${pod}  IN  @{pod_names}
-        ${status}  ${result}  ${error}=  Run Keyword And Ignore Error  Execute Command In Pod  ${pod}  ${NAMESPACE}
-        ...  curl -s -o /dev/null -w '%{http_code}' -u '${username}:${password}' http://127.0.0.1:15672/api/overview
-        ${ok}=  Run Keyword And Return Status  Should Contain  ${result}  200
-        Should Be True  ${ok}
-        ...  node ${pod} does not accept the password: status=${status} result=${result} error=${error}
-    END
-
 Reapply Rabbitmq Password In Pod
     [Arguments]  ${password}
-    # change_password in the pod re-broadcasts the user table to the whole
-    # cluster through Mnesia; patching the secret with the same value does
-    # not re-trigger the operator rollout, so no pods are restarted.
     ${pod_name}=  Get First Rabbit Pod
     Change Rabbitmq Password With Function  ${pod_name}  ${password}
 
+Password Accepted On All Nodes Or Reapplied
+    [Arguments]  ${password}
+    ${ok}=  Run Keyword And Return Status
+    ...  Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${password}
+    IF  not ${ok}
+        Reapply Rabbitmq Password In Pod  ${password}
+        Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${password}
+    END
+
 Wait Until Operator Applies Credentials
-    [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min
+    [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min  ${require_rollout}=${TRUE}
     Reset Credentials Rollout Watch
-    ${rollout_finished}=  Run Keyword And Return Status  Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
-    # The marker in the CR status is not written when the operator skipped the
-    # procedure (pods were not ready at the moment of the secret change) or its
-    # handler died. The password verification below is the real gate, so
-    # continue to it instead of failing on the missing marker.
-    Run Keyword If  not ${rollout_finished}
-    ...  Log  WARNING: the operator did not report the credentials rollout as finished, verifying the password directly
-    Run Keyword If  ${check_secret}
-    ...  Wait Until Keyword Succeeds  10 min  15 s  Verify Password Applied  ${password}
-    ...  ELSE  Wait Until Keyword Succeeds  10 min  15 s  Verify RabbitMQ Accepts Password  ${password}
+    ${rollout_finished}=  Run Keyword And Return Status
+    ...  Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
+    IF  not ${rollout_finished} and ${require_rollout}
+        Fail  the operator did not report the credentials rollout as finished
+    ELSE IF  not ${rollout_finished}
+        Log  the operator did not report the credentials rollout as finished, verifying the password directly  WARN
+    END
+    IF  ${check_secret}
+        Wait Until Keyword Succeeds  10 min  15 s  Password In Secret Equals  ${password}
+    END
     Wait For RabbitMQ Pods Ready  20 min
-    # A finished rollout does not guarantee that every node accepted the new
-    # password (CPCAP-16358: 401 storms for 10 minutes after the rollout);
-    # verify each node and re-apply the password if some node still rejects it.
-    Run Keyword And Ignore Error  Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${password}
-    ...  ELSE  Reapply Rabbitmq Password In Pod  ${password}
-    Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${password}
-    
+    Password Accepted On All Nodes Or Reapplied  ${password}
+
 Change Rabbitmq Password Through Operator
     [Arguments]  ${username}  ${password}
     Change Rabbitmq Password With Operator  ${username}  ${password}
@@ -125,9 +125,9 @@ Change Rabbitmq Password Through Function And Verify
     Wait Until Keyword Succeeds  ${timeout}  15 s  Verify Password Applied  ${password}
 
 Change Rabbitmq Password Through Function And Wait For Rollout
-    [Arguments]  ${pod_name}  ${password}  ${timeout}=5 min
-    Change Rabbitmq Password Through Function And Verify  ${pod_name}  ${password}  ${timeout}
-    Wait Until Operator Applies Credentials  ${password}
+    [Arguments]  ${pod_name}  ${password}  ${timeout}=35 min
+    Change Rabbitmq Password With Function  ${pod_name}  ${password}
+    Wait Until Operator Applies Credentials  ${password}  timeout=${timeout}  require_rollout=${FALSE}
 
 Change Rabbitmq Password With Operator Teardown
     [Arguments]  ${pod_name}  ${old_password}  ${secret_change}
@@ -137,28 +137,22 @@ Change Rabbitmq Password With Operator Teardown
     Run Keyword If  '${secret_change}' != '${EMPTY}'
     ...  Run Keyword And Ignore Error  Set Secret Change Field  ${secret_change}
 
-Restore Rabbitmq Password
+Ensure Original Password
     [Arguments]  ${pod_name}  ${password}
-    # Actively put the password back instead of waiting for it: change_password
-    # in the pod updates the cluster (Mnesia) and the secret together, so the
-    # restarting pods pick the original password from the secret.
-    Wait Until Keyword Succeeds  15 min  30 s  Change Rabbitmq Password With Function  ${pod_name}  ${password}
-    Wait Until Operator Applies Credentials  ${password}  ${timeout}=15 min
+    ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
+    ${current_password}=  Get Password From Secret  ${secret}
+    IF  '${current_password}' != '${password}'
+        Wait Until Keyword Succeeds  15 min  30 s  Change Rabbitmq Password With Function  ${pod_name}  ${password}
+        Wait Until Operator Applies Credentials  ${password}  timeout=15 min  require_rollout=${FALSE}
+    ELSE
+        Password Accepted On All Nodes Or Reapplied  ${password}
+    END
 
 Change Rabbitmq Password With Function Teardown
     [Arguments]  ${pod_name}  ${old_password}
-    # The restore must not fail the suite: a teardown error masks the original
-    # test failure, and a changed password poisons the next suite with 401s
-    # (the cascading failures in CPCAP-16358). Log loudly instead.
-    ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
-    ${current_password}=  Get Password From Secret  ${secret}
-    Run Keyword If  '${current_password}' != '${old_password}'
-    ...  Run Keyword And Ignore Error  Restore Rabbitmq Password  ${pod_name}  ${old_password}
-    Run Keyword And Ignore Error  Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${old_password}
-    ...  ELSE  Reapply Rabbitmq Password In Pod  ${old_password}
-    ${restored}=  Run Keyword And Return Status  Wait Until Keyword Succeeds  5 min  30 s  Verify Password On All Nodes  ${old_password}
-    Run Keyword If  not ${restored}
-    ...  Log  CRITICAL: RabbitMQ still rejects the original password after teardown; the environment is left with a changed password, the next suite may fail with invalid credentials
+    Run Keyword If Test Failed
+    ...  Run Keyword And Ignore Error  Ensure Original Password  ${pod_name}  ${old_password}
+    Run Keyword If Test Passed  Ensure Original Password  ${pod_name}  ${old_password}
 
 *** Test Cases ***
 Test Change Rabbitmq Password With Operator
@@ -188,9 +182,9 @@ Test Change Password Function
     ${old_password}=  Get Password From Secret  ${secret}
     ${pod_name}=  Get First Rabbit Pod
 
-    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${NEW_PASS}  120s
+    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${NEW_PASS}
 
-    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${old_password}  120s
+    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${old_password}
 
     [Teardown]  Change Rabbitmq Password With Function Teardown  ${pod_name}  ${old_password}
 

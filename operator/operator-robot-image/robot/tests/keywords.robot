@@ -121,52 +121,29 @@ Set Replicas
 
 Change Rabbitmq Password With Function
     [Arguments]  ${pod_name}  ${password}
+    ${error}=  Set Variable  ${EMPTY}
     FOR  ${i}  IN RANGE  30
         ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
         ${username}=  Get User From Secret  ${secret}
-        # The exec can raise when the pod is gone or restarting (e.g. the
-        # operator credentials rollout is in progress); treat such a failure
-        # as a retryable error instead of crashing the whole keyword.
-        ${status}  ${result}  ${error}=  Run Keyword And Ignore Error  Execute Command In Pod  ${pod_name}  ${NAMESPACE}
-        ...  change_password ${username} ${password}
+        TRY
+            ${result}  ${error}=  Execute Command In Pod  ${pod_name}  ${NAMESPACE}
+            ...  change_password ${username} ${password}
+        EXCEPT  AS  ${err}
+            ${error}=  Set Variable  ${err}
+            Log  change_password exec failed, retrying: ${err}
+            Sleep  10s
+            CONTINUE
+        END
         ${error}=  Normalize Exec Stderr  ${error}
-        Log  status: ${status} result: ${result} error: ${error}
+        Log  result: ${result} error: ${error}
         ${ok}=  Run Keyword And Return Status  Should Be Empty  ${error}
-        Exit For Loop If  ${status} and ${ok}
-        ${down}=  Run Keyword And Return Status  Password Change Can Be Retried  ${status}  ${error}
-        Should Be True  ${down}  'change_password failed with a non-retryable error: ${error}'
+        IF  ${ok}  BREAK
+        ${down}=  Run Keyword And Return Status  Should Contain  ${error}  not running
+        Should Be True  ${down}  ${error}
         Sleep  10s
     END
     Should Be Empty  ${error}
     Sleep  10s
-
-Password Change Can Be Retried
-    [Arguments]  ${status}  ${error}
-    # The exec raised without any output when the pod was down or replaced at
-    # the moment of the exec; there is nothing to analyze, just wait for the
-    # pod to come back.
-    Return From Keyword If  not ${status} and '${error}' == '${EMPTY}'
-    # States in which the pod/cluster cannot serve the change yet: the pod is
-    # restarted by the credentials rollout, the node app is stopped, the node
-    # is still joining the cluster, the pod env carries stale credentials, or
-    # the Kubernetes API failed transiently.
-    @{markers}=  Create List
-    ...  not running
-    ...  app to be running
-    ...  start_app
-    ...  unable to perform an operation on node
-    ...  waiting to start
-    ...  not found
-    ...  has been modified
-    ...  does not exist
-    ...  none type
-    ...  connection
-    ...  timed out
-    ...  refused
-    ...  unable to connect
-    ...  not authorized
-    ${matched}=  Evaluate  any(marker in $error.lower() for marker in $markers)
-    Should Be True  ${matched}  'unrecognized error, expected a retryable one: ${error}'
 
 Get First Rabbit Pod
     ${rabbit_pods}=  Get Pods  ${NAMESPACE}
