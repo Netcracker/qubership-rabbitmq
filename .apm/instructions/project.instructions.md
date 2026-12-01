@@ -26,7 +26,8 @@ Qubership RabbitMQ: Kubernetes deployment of RabbitMQ managed by a Python
 - Always follow the KISS principle.
 - Reuse existing functions/methods.
 - Do not break backward compatibility.
-- Do not change the CRD.
+- Only add to the existing code, do not remove or replace it.
+- Only add new changes to CRD, do not remove or replace existing fields.
 
 ### PR instructions
 
