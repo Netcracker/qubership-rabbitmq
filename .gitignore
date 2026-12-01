@@ -26,3 +26,7 @@ testbin/*
 
 # APM dependencies
 apm_modules/
+
+.mcp.json
+
+__pycache__/
