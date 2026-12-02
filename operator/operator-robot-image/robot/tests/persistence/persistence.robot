@@ -55,16 +55,17 @@ Password In Secret Equals
 
 Verify Password On All Nodes
     [Arguments]  ${password}
-    Get All Rabbit Pods
-    Should Not Be Empty  ${pod_names}  no RabbitMQ pods to check the password on
     ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
     ${username}=  Get User From Secret  ${secret}
-    FOR  ${pod}  IN  @{pod_names}
-        ${result}  ${error}=  Execute Command In Pod  ${pod}  ${NAMESPACE}
-        ...  curl -s -o /dev/null -w '%{http_code}' -u '${username}:${password}' http://127.0.0.1:15672/api/overview
-        Should Contain  ${result}  200
-        ...  node ${pod} does not accept the password: result=${result} error=${error}
+    ${pods}=  Get Pods  ${NAMESPACE}
+    ${checked}=  Set Variable  ${0}
+    FOR  ${pod}  IN  @{pods}
+        ${name}=  Set Variable  ${pod.metadata.name}
+        Continue For Loop If  'rmqlocal' not in '${name}'
+        Check Management Auth On Pod  ${pod.status.pod_ip}  ${username}  ${password}  ${name}
+        ${checked}=  Evaluate  $checked + 1
     END
+    Should Be True  ${checked} > 0  no RabbitMQ pods to check the password on
 
 Verify Password Applied
     [Arguments]  ${password}
