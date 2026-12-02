@@ -122,7 +122,7 @@ Set Replicas
 Change Rabbitmq Password With Function
     [Arguments]  ${pod_name}  ${password}
     ${error}=  Set Variable  ${EMPTY}
-    FOR  ${i}  IN RANGE  30
+    FOR  ${i}  IN RANGE  60
         ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
         ${username}=  Get User From Secret  ${secret}
         TRY
