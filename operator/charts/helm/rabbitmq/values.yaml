@@ -189,6 +189,10 @@ rabbitmq:
   #   - queue_master_locator = client-local
   customConfigProperties:
     - deprecated_features.permit.transient_nonexcl_queues = true
+    - deprecated_features.permit.queue_master_locator = true
+    - deprecated_features.permit.global_qos = true
+    - deprecated_features.permit.amqp_filter_set_bug = true
+    - deprecated_features.permit.amqp_address_v1 = true
   # Custom advanced configuration properties for RabbitMQ (advanced.config) in multi-line format. For example,
   # customAdvancedProperties:
   #   - |-
