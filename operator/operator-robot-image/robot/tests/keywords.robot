@@ -122,7 +122,7 @@ Set Replicas
 Change Rabbitmq Password With Function
     [Arguments]  ${pod_name}  ${password}
     ${error}=  Set Variable  ${EMPTY}
-    FOR  ${i}  IN RANGE  60
+    FOR  ${i}  IN RANGE  30
         ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
         ${username}=  Get User From Secret  ${secret}
         TRY
@@ -130,6 +130,10 @@ Change Rabbitmq Password With Function
             ...  change_password ${username} ${password}
         EXCEPT  AS  ${err}
             ${error}=  Set Variable  ${err}
+            ${retry}=  Run Keyword And Return Status  Exec Failure Can Be Retried  ${err}
+            IF  not ${retry}
+                Fail  change_password failed with a non-retryable error: ${err}
+            END
             Log  change_password exec failed, retrying: ${err}
             Sleep  10s
             CONTINUE
@@ -138,12 +142,33 @@ Change Rabbitmq Password With Function
         Log  result: ${result} error: ${error}
         ${ok}=  Run Keyword And Return Status  Should Be Empty  ${error}
         IF  ${ok}  BREAK
-        ${down}=  Run Keyword And Return Status  Should Contain  ${error}  not running
-        Should Be True  ${down}  ${error}
+        ${retry}=  Run Keyword And Return Status  Password Change Stderr Can Be Retried  ${error}
+        IF  not ${retry}
+            Fail  change_password failed with a non-retryable error: ${error}
+        END
         Sleep  10s
     END
     Should Be Empty  ${error}
     Sleep  10s
+
+Exec Failure Can Be Retried
+    [Arguments]  ${error}
+    # The exec stream has no stdout when the pod is deleted mid-call, and the
+    # wrapper then crashes on None.decode. Other exceptions fail immediately.
+    ${matched}=  Evaluate  'nonetype' in str($error).lower()
+    Should Be True  ${matched}
+
+Password Change Stderr Can Be Retried
+    [Arguments]  ${error}
+    @{markers}=  Create List
+    ...  not running
+    ...  app to be running
+    ...  start_app
+    ...  unable to perform an operation on node
+    ...  waiting to start
+    ...  not authorized
+    ${matched}=  Evaluate  any(marker in str($error).lower() for marker in $markers)
+    Should Be True  ${matched}
 
 Get First Rabbit Pod
     ${rabbit_pods}=  Get Pods  ${NAMESPACE}

@@ -55,13 +55,28 @@ class CloudResourcesLibrary(object):
     def reset_credentials_rollout_watch(self):
         self._credentials_rollout_seen_reset = False
 
-    def credentials_rollout_finished(self):
+    def _read_credentials_rollout(self):
         conditions = (self.get_custom_resource().get('status') or {}).get('conditions') or []
         types = [condition.get('type') for condition in conditions if isinstance(condition, dict)]
         done = any(
             isinstance(condition, dict) and condition.get('message') == self._CREDENTIALS_DONE
             for condition in conditions
         )
+        return types, done
+
+    def credentials_rollout_started(self):
+        # initiate_status replaces the conditions with a single "In progress"
+        # entry. A previous successful rollout also ends with that type plus
+        # the done message, so only the single in-progress condition counts
+        # as this rollout having started.
+        types, _done = self._read_credentials_rollout()
+        if types == ['In progress']:
+            self._credentials_rollout_seen_reset = True
+            return True
+        raise Exception('operator has not started the credential rollout yet')
+
+    def credentials_rollout_finished(self):
+        types, done = self._read_credentials_rollout()
         if not getattr(self, '_credentials_rollout_seen_reset', False):
             if types == ['In progress']:
                 self._credentials_rollout_seen_reset = True
