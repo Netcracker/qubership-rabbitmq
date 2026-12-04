@@ -62,7 +62,7 @@ Verify Password On All Nodes
     FOR  ${pod}  IN  @{pods}
         ${name}=  Set Variable  ${pod.metadata.name}
         Continue For Loop If  'rmqlocal' not in '${name}'
-        Check Management Auth On Pod  ${name}  ${username}  ${password}  ${NAMESPACE}
+        Check Management Auth On Pod  ${pod.status.pod_ip}  ${username}  ${password}  ${name}
         ${checked}=  Evaluate  $checked + 1
     END
     Should Be True  ${checked} > 0  no RabbitMQ pods to check the password on
@@ -84,9 +84,6 @@ Wait Until Cluster Is Ready
 Wait Until Operator Applies Credentials
     [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min  ${require_rollout}=${TRUE}
     Reset Credentials Rollout Watch
-    # The handler sleeps 20s, then either starts the rollout or returns without
-    # a marker when the pods were not ready. Do not spend the finish timeout
-    # waiting for a marker that will never appear.
     ${rollout_started}=  Run Keyword And Return Status
     ...  Wait Until Keyword Succeeds  3 min  10 s  Credentials Rollout Started
     IF  ${rollout_started}

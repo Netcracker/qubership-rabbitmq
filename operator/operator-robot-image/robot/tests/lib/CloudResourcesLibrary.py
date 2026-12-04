@@ -65,10 +65,6 @@ class CloudResourcesLibrary(object):
         return types, done
 
     def credentials_rollout_started(self):
-        # initiate_status replaces the conditions with a single "In progress"
-        # entry. A previous successful rollout also ends with that type plus
-        # the done message, so only the single in-progress condition counts
-        # as this rollout having started.
         types, _done = self._read_credentials_rollout()
         if types == ['In progress']:
             self._credentials_rollout_seen_reset = True

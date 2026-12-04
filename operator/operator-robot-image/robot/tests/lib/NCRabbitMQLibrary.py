@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import base64
 import json
 import ssl
 import time
@@ -148,7 +147,6 @@ class NCRabbitMQLibrary(object):
             self.verify = False
         if EXTERNAL_ENABLED:
             self._rabbitmq_url = f'{host}'
-        self._management_port = port
         self._user = rmquser
         self._password = rmqpassword
         self._timeout = int(timeout)
@@ -435,34 +433,22 @@ class NCRabbitMQLibrary(object):
     def check_management_auth_with_password(self, password: str):
         return self._check_management_auth(password)
 
-    def check_management_auth_on_pod(self, pod_name: str, username: str, password: str, namespace: str):
-        # Ask this node's own management port. The Service round-robins, so one
-        # node that still has the old password can hide behind another's 200.
-        # The call runs inside the pod: the certificate is issued for the
-        # Service name, and a request to the pod IP fails hostname verification.
-        if not pod_name:
-            raise Exception("pod name is empty")
+    def check_management_auth_on_pod(self, pod_ip: str, username: str, password: str, pod_name: str = ""):
+        if not pod_ip:
+            raise Exception(f"pod {pod_name or pod_ip} has no IP")
+        host = f"[{pod_ip}]" if ":" in str(pod_ip) else pod_ip
+        port = 15671 if SSL_ENABLED else 15672
         scheme = "https" if SSL_ENABLED else "http"
-        flags = "-sk" if SSL_ENABLED else "-s"
-        token = base64.b64encode(f"{username}:{password}".encode()).decode()
-        url = f"{scheme}://127.0.0.1:{self._management_port}/api/overview"
-        script = (
-            f"curl {flags} --max-time 30 -o /dev/null -w '%{{http_code}}' "
-            f"-H 'Authorization: Basic {token}' '{url}'"
+        response = requests.get(
+            url=f"{scheme}://{host}:{port}/api/overview",
+            auth=(username, password),
+            verify=self.verify,
+            timeout=30,
         )
-        resp, error = self.k8s_lib.execute_command_in_pod(
-            name=pod_name,
-            namespace=namespace,
-            command=["/bin/sh", "-c", script],
-            shell="/bin/sh",
-        )
-        lines = str(resp or "").strip().splitlines()
-        code = lines[-1].strip() if lines else ""
-        if code != "200":
-            detail = str(error).strip() if error not in (None, "None", "") else ""
-            suffix = f" error={detail}" if detail else ""
+        if response.status_code != requests.codes.ok:
+            where = pod_name or pod_ip
             raise Exception(
-                f"node {pod_name} does not accept the password: status={code or 'none'}{suffix}"
+                f"node {where} does not accept the password: status={response.status_code}"
             )
         return True
 
