@@ -55,24 +55,21 @@ class CloudResourcesLibrary(object):
     def reset_credentials_rollout_watch(self):
         self._credentials_rollout_seen_reset = False
 
-    def _read_credentials_rollout(self):
+    def credentials_rollout_started(self):
         conditions = (self.get_custom_resource().get('status') or {}).get('conditions') or []
         types = [condition.get('type') for condition in conditions if isinstance(condition, dict)]
-        done = any(
-            isinstance(condition, dict) and condition.get('message') == self._CREDENTIALS_DONE
-            for condition in conditions
-        )
-        return types, done
-
-    def credentials_rollout_started(self):
-        types, _done = self._read_credentials_rollout()
         if types == ['In progress']:
             self._credentials_rollout_seen_reset = True
             return True
         raise Exception('operator has not started the credential rollout yet')
 
     def credentials_rollout_finished(self):
-        types, done = self._read_credentials_rollout()
+        conditions = (self.get_custom_resource().get('status') or {}).get('conditions') or []
+        types = [condition.get('type') for condition in conditions if isinstance(condition, dict)]
+        done = any(
+            isinstance(condition, dict) and condition.get('message') == self._CREDENTIALS_DONE
+            for condition in conditions
+        )
         if not getattr(self, '_credentials_rollout_seen_reset', False):
             if types == ['In progress']:
                 self._credentials_rollout_seen_reset = True

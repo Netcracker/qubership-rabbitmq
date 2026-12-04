@@ -84,14 +84,16 @@ Wait Until Cluster Is Ready
 Wait Until Operator Applies Credentials
     [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min  ${require_rollout}=${TRUE}
     Reset Credentials Rollout Watch
-    ${rollout_started}=  Run Keyword And Return Status
-    ...  Wait Until Keyword Succeeds  3 min  10 s  Credentials Rollout Started
-    IF  ${rollout_started}
+    IF  ${require_rollout}
         Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
-    ELSE IF  ${require_rollout}
-        Fail  the operator did not start the credentials rollout
     ELSE
-        Log  the operator did not start the credentials rollout, verifying the password directly  WARN
+        ${rollout_started}=  Run Keyword And Return Status
+        ...  Wait Until Keyword Succeeds  3 min  10 s  Credentials Rollout Started
+        IF  ${rollout_started}
+            Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
+        ELSE
+            Log  the operator did not start the credentials rollout, verifying the password directly  WARN
+        END
     END
     IF  ${check_secret}
         Wait Until Keyword Succeeds  10 min  15 s  Password In Secret Equals  ${password}
@@ -131,12 +133,9 @@ Ensure Original Password
     [Arguments]  ${pod_name}  ${password}
     ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
     ${current_password}=  Get Password From Secret  ${secret}
-    IF  '${current_password}' != '${password}'
-        Wait Until Keyword Succeeds  15 min  30 s  Change Rabbitmq Password With Function  ${pod_name}  ${password}
-        Wait Until Operator Applies Credentials  ${password}  timeout=15 min  require_rollout=${FALSE}
-    ELSE
-        Wait Until Keyword Succeeds  10 min  30 s  Verify Password On All Nodes  ${password}
-    END
+    Run Keyword If  '${current_password}' != '${password}'
+    ...  Change Rabbitmq Password Through Function  ${pod_name}  ${password}  10 min
+    ...  ELSE  Wait Until Keyword Succeeds  10 min  15 s  Verify RabbitMQ Accepts Password  ${password}
 
 Change Rabbitmq Password With Function Teardown
     [Arguments]  ${pod_name}  ${old_password}

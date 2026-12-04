@@ -137,7 +137,7 @@ Change Rabbitmq Password With Function
         ${error}=  Normalize Exec Stderr  ${error}
         Log  result: ${result} error: ${error}
         ${ok}=  Run Keyword And Return Status  Should Be Empty  ${error}
-        IF  ${ok}  BREAK
+        Exit For Loop If  ${ok}
         ${down}=  Run Keyword And Return Status  Should Contain  ${error}  not running
         Should Be True  ${down}  ${error}
         Sleep  10s
