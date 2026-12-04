@@ -1,4 +1,4 @@
-FROM ghcr.io/netcracker/qubership-backup-daemon-go:0.1.28
+FROM ghcr.io/netcracker/qubership-backup-daemon-go:0.1.28@sha256:b6c58ca62d5abbeaca615a4548b2c429a3612f5dae6200f1be2b5f72ac041c54
 
 ENV RABBITMQ_HOME=/opt/rabbitmq \
     RABBITMQ_BACKUP=/opt/rabbitmq/backup-storage/ \
