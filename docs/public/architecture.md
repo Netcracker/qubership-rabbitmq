@@ -5,7 +5,7 @@ The following topics are covered in this chapter:
 
 <!-- TOC -->
 * [Overview](#overview)
-* [RabbitMQ Delivery and Features](#rabbitmq-delivery-and-features)
+  * [RabbitMQ Delivery and Features](#rabbitmq-delivery-and-features)
 * [RabbitMQ Components](#rabbitmq-components)
   * [RabbitMQ Operator](#rabbitmq-operator)
   * [RabbitMQ](#rabbitmq)
@@ -27,7 +27,7 @@ The following topics are covered in this chapter:
 
 # Overview
 
-[RabbitMQ]((https://www.rabbitmq.com/documentation.html)) is a widely used open-source message broker that provides a robust and reliable messaging system for applications.
+[RabbitMQ](https://www.rabbitmq.com/docs) is a widely used open-source message broker that provides a robust and reliable messaging system for applications.
 It plays a crucial role in modern software architectures by enabling asynchronous communication between different components and systems.
 
 The necessity of RabbitMQ arises from its ability to decouple the sending and receiving of messages, allowing applications to scale independently and ensuring reliable message delivery.
