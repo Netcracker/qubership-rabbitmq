@@ -30,8 +30,8 @@ spec:
   hostnames:
   {{- if .Values.rabbitmq.envoyGateway.host }}
     - {{ .Values.rabbitmq.envoyGateway.host | quote }}
-  {{- else if .Values.rabbitmq.ingress.host }}
-    - {{ .Values.rabbitmq.ingress.host | quote }}
+  {{- else }}
+    - {{ (include "rabbitmq.ingressHost" .) | quote }}
   {{- end }}
 
   rules:
