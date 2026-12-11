@@ -9,8 +9,9 @@ metadata:
 spec:
   global:
     defaultLabels:
-      {{- include "rabbitmq.defaultLabels" . | nindent 6 }}
-      app.kubernetes.io/managed-by: operator
+      {{- $defaultLabels := include "rabbitmq.defaultLabels" . | fromYaml }}
+      {{- $_ := set $defaultLabels "app.kubernetes.io/managed-by" "operator" }}
+      {{- toYaml $defaultLabels | nindent 6 }}
       app.kubernetes.io/managed-by-operator: rabbitmq-operator
       app.kubernetes.io/technology: python
     podReadinessTimeout: {{ .Values.global.podReadinessTimeout }}
@@ -49,26 +50,22 @@ spec:
     priorityClassName: {{ .Values.rabbitmq.priorityClassName | quote }}
     {{- end }}
     securityContext:
-    {{- include "rabbitmq.globalPodSecurityContext" . | nindent 6 }}
+    {{- $securityContext := include "rabbitmq.globalPodSecurityContext" . | fromYaml }}
+    {{- $fsGroupFromInfra := and (ne (.Values.INFRA_RABBITMQ_FS_GROUP | toString) "<nil>") .Values.global.cloudIntegrationEnabled }}
     {{- if or .Values.rabbitmq.fsGroup .Values.rabbitmq.runAsUser }}
       {{- if .Values.rabbitmq.fsGroup }}
-      {{- if and (ne (.Values.INFRA_RABBITMQ_FS_GROUP | toString) "<nil>") .Values.global.cloudIntegrationEnabled }}
-      fsGroup: {{ .Values.INFRA_RABBITMQ_FS_GROUP }}
-      {{- else }}
-      fsGroup: {{ .Values.rabbitmq.fsGroup }}
+        {{- $_ := set $securityContext "fsGroup" (ternary .Values.INFRA_RABBITMQ_FS_GROUP .Values.rabbitmq.fsGroup $fsGroupFromInfra) }}
       {{- end }}
-      {{ end }}
-      {{ if .Values.rabbitmq.runAsUser }}
-      runAsUser: {{ .Values.rabbitmq.runAsUser }}
-      {{ end }}
-  {{ else }}
-      {{- with .Values.rabbitmq.securityContext }}
-      {{- toYaml . | nindent 6 -}}
+      {{- if .Values.rabbitmq.runAsUser }}
+        {{- $_ := set $securityContext "runAsUser" .Values.rabbitmq.runAsUser }}
       {{- end }}
-      {{- if and (ne (.Values.INFRA_RABBITMQ_FS_GROUP | toString) "<nil>") .Values.global.cloudIntegrationEnabled }}
-      fsGroup: {{ .Values.INFRA_RABBITMQ_FS_GROUP }}
+    {{- else }}
+      {{- $securityContext = mergeOverwrite $securityContext (.Values.rabbitmq.securityContext | default dict) }}
+      {{- if $fsGroupFromInfra }}
+        {{- $_ := set $securityContext "fsGroup" .Values.INFRA_RABBITMQ_FS_GROUP }}
       {{- end }}
-  {{ end }}
+    {{- end }}
+    {{- toYaml $securityContext | nindent 6 }}
   {{- with .Values.rabbitmq.customLabels }}
     customLabels:
       {{- toYaml . | nindent 6 -}}
@@ -163,10 +160,9 @@ spec:
 {{ end }}
     dockerImage: {{ template "telegraf.image" . }}
     securityContext:
-      {{- include "rabbitmq.globalPodSecurityContext" . | nindent 6 }}
-      {{- with .Values.telegraf.securityContext }}
-      {{- toYaml . | nindent 6 -}}
-      {{- end }}
+      {{- $securityContext := include "rabbitmq.globalPodSecurityContext" . | fromYaml }}
+      {{- $securityContext = mergeOverwrite $securityContext (.Values.telegraf.securityContext | default dict) }}
+      {{- toYaml $securityContext | nindent 6 }}
     secret_change: {{ include (print $.Template.BasePath "/rabbit_telegraf_secret.yaml") . | sha256sum }}
   {{- with .Values.telegraf.customLabels }}
     customLabels:
