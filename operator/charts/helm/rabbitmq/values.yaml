@@ -5,7 +5,7 @@
 
 # name: rabbitmq-service
 #
-operatorImage: ghcr.io/netcracker/qubership-rabbitmq-operator:main
+operatorImage: ghcr.io/netcracker/qubership-rabbitmq-operator:main@sha256:8fb6e6d8f5c6ff7764cc2f4b73056feb5daa421c6e0da94dc6b58690e3ad0589
 #
 # loglevel: INFO
 
@@ -51,7 +51,7 @@ operator:
   enableClusterRestart: false
   clusterRestartThreshold: 10800
   restartScheduler:
-    dockerImage: ghcr.io/netcracker/qubership-docker-kubectl:main
+    dockerImage: ghcr.io/netcracker/qubership-docker-kubectl:main@sha256:571eda404de2a3b302e86a57fd1efbf08f94b52b885488bdf0d42ab29bf191a0
     enabled: true
     schedule: "0 0 * * *"
     affinity: {}
@@ -79,7 +79,7 @@ externalRabbitmq:
   enableSsl: false
 
 disasterRecovery:
-  image: ghcr.io/netcracker/qubership-disaster-recovery-daemon:main
+  image: ghcr.io/netcracker/qubership-disaster-recovery-daemon:main@sha256:399b22e5670d709732d5d86e0478620f824ef3a59325dae76d339dec57f3eca2
   tls:
     enabled: true
     certificates:
@@ -151,7 +151,7 @@ rabbitmq:
 #    - paas-infra311-master-2
 #    - paas-infra311-master-3
   replicas: 3
-  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-image:main
+  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-image:main@sha256:16bef512b1a23035e84f0a7e5a615ab00d601106dae96e77562f049fc122aa48
   dockerImage3: ghcr.io/netcracker/qubership-rabbitmq-image-3:main
   intermediateImages:
     - ghcr.io/netcracker/qubership-rabbitmq-image-4.2:main
@@ -262,7 +262,7 @@ rabbitmq:
 
 tests:
   runTests: false
-  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-integration-tests:main
+  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-integration-tests:main@sha256:044cab53695aa83374174eb925013f4b3acd731147cff18e5fc5f9e7d625e68c
   statusWritingEnabled: true
   isShortStatusMessage: true
   runTestsOnly: false
@@ -317,7 +317,7 @@ backupDaemon:
       additionalIpAddresses: []
   # Enable Rabbitmq Backup Daemon installation.
   enabled: false
-  image: ghcr.io/netcracker/qubership-rabbitmq-backup-daemon:main
+  image: ghcr.io/netcracker/qubership-rabbitmq-backup-daemon:main@sha256:bb405641dc40feb3375dfeadff2db376e44bf2d54e27fc3bd7e5b2eec438726d
 
   # storage and storageClass are the settings for configuring stateful
   # storage for the server pods. storage should be set to the disk size of
@@ -434,7 +434,7 @@ telegraf:
     requests:
       cpu: 150m
       memory: 150Mi
-  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-monitoring:main
+  dockerImage: ghcr.io/netcracker/qubership-rabbitmq-monitoring:main@sha256:4719e5f1020a14d47cc91988bbf17fdccf835174d06074106525ef61e8a2656b
   install: false
   customLabels: {}
   securityContext: {}
@@ -443,7 +443,7 @@ telegraf:
 
 statusProvisioner:
   enabled: true
-  dockerImage: ghcr.io/netcracker/qubership-deployment-status-provisioner:main
+  dockerImage: ghcr.io/netcracker/qubership-deployment-status-provisioner:main@sha256:ef8fd9fbc2f1c6efa44f3199800bdfb83911ff9dc3c5e98a43a4ac2e00bdfc84
   lifetimeAfterCompletion: 600
   podReadinessTimeout: 300
   resources:
