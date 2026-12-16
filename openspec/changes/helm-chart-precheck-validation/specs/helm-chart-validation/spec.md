@@ -35,7 +35,8 @@ render in resource kinds.
 
 ### Requirement: Pre-check on Build
 
-The build workflow SHALL run a Helm pre-check on every chart. The pre-check SHALL run `helm lint`, render the
+The build workflow SHALL run a Helm pre-check on every chart for branch pushes, pull requests and manual
+dispatches. Releases, tag pushes and ref deletions SHALL skip it. The pre-check SHALL run `helm lint`, render the
 chart with every profile in `value-profiles/`, and validate the rendered manifests with `kubeconform`. A
 failure of any step SHALL fail the build.
 
@@ -49,6 +50,11 @@ failure of any step SHALL fail the build.
 - **WHEN** the pre-check renders the chart
 - **THEN** the API versions `gateway.networking.k8s.io/v1` and `networking.k8s.io/v1/Ingress` are available, so
   HTTPRoute and Ingress templates are rendered and validated
+
+#### Scenario: PodDisruptionBudget renders as policy/v1
+
+- **WHEN** the pre-check renders a profile that enables the PodDisruptionBudget
+- **THEN** it renders with `apiVersion: policy/v1` and is validated
 
 ### Requirement: Local Chart Checks
 
@@ -74,7 +80,7 @@ For the RabbitMQService, when `.Values.rabbitmq.fsGroup` or `.Values.rabbitmq.ru
 #### Scenario: CR managed-by label
 
 - **WHEN** `cr.yaml` is rendered
-- **THEN** `app.kubernetes.io/managed-by` appears once, with value `operator`
+- **THEN** `app.kubernetes.io/managed-by` appears once in `spec.global.defaultLabels`, with value `operator`
 
 #### Scenario: RabbitMQService fsGroup precedence
 
