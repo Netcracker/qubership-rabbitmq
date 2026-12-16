@@ -1,6 +1,6 @@
 # Log Analysis Tips
 
-### First checks
+## First checks
 
 1. Monitoring is alive (`Dispositions`): if `NoMetrics` fires too, fix
    metrics first — other alerts are blind.
@@ -13,7 +13,7 @@
    PV is NFS or hostpath.
 5. Then jump to the matching reference section.
 
-### Searching provided logs
+## Searching provided logs
 
 Logs attached to a ticket are the primary evidence. Search them with
 `grep` before you read them: do not load a whole log, and do not ask
@@ -109,7 +109,7 @@ kubectl logs -n <ns> job/rabbitmq-operator-rollout
 kubectl get rabbitmqservices rabbitmq-service -n <ns> -o yaml
 ```
 
-### Error signatures
+## Error signatures
 
 Unmarked strings are quoted in the guides. Strings marked † are
 exact messages from the operator code (`operator/src`) that the guides
@@ -176,7 +176,7 @@ Read-only diagnostics, run with
 `cluster_status`, `alarms`, `check_running`, `check_local_alarms`,
 `check_virtual_hosts`, `check_cluster`.
 
-### Upgrade
+## Upgrade
 
 ```sh
 kubectl logs -n <ns> job/rabbitmq-operator-rollout
@@ -186,7 +186,7 @@ kubectl describe job rabbitmq-operator-rollout -n <ns>
 The Job is deleted on success; if it is absent, the pre-upgrade step
 passed.
 
-### Backup and DR
+## Backup and DR
 
 - Logs of `deployment/rabbitmq-backup-daemon`; its state is
   `GET /health` on port 8080 ([maintenance.md](./maintenance.md)

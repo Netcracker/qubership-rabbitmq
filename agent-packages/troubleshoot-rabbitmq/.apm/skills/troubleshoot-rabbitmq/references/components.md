@@ -1,6 +1,6 @@
 # Component Overview
 
-### Operator architecture
+## Operator architecture
 
 ```text
 RabbitMQ namespace
@@ -54,12 +54,12 @@ Behaviour that drives most failures:
   memory/disk alarm therefore restarts the pod, and a down vhost keeps
   it NotReady.
 
-### Critical configuration paths
+## Critical configuration paths
 
 Chart: `operator/charts/helm/rabbitmq` — defaults in `values.yaml`,
 manifests in `templates/`, CRD in `crds/crd.yaml`.
 
-#### Important deployment parameters
+### Important deployment parameters
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ manifests in `templates/`, CRD in `crds/crd.yaml`.
 above come from `templates/cr.yaml`, `templates/_helpers.tpl`, and
 `templates/rabbitmq_per_object_service_monitor.yaml`.
 
-#### Secrets
+### Secrets
 
 | Secret | Content |
 | --- | --- |
@@ -101,7 +101,7 @@ every `rmqlocal` pod one at a time. It is skipped with
 not ready. The default user is the break-glass administrator and must
 not be deleted.
 
-#### Helm value paths for engine settings
+### Helm value paths for engine settings
 
 There is no `CUSTOM_PARAMS` deployer variable and no `RABBITMQ_*`
 environment knob for broker tuning in this chart. Helm renders
@@ -139,7 +139,8 @@ Template traps (verified with `helm template`):
 - An unknown or misspelled `customConfigProperties` key makes the node
   fail to boot. Changes reach pods only after restart (OnDelete).
 
-#### Queue types and plugins
+### Queue types and plugins
+
 - With `rabbitmq.setDefaultQueueTypeClassic: true`, the operator sets
   `classic` daily on vhosts whose default queue type is missing or
   `undefined`. Set it to `false` only when the cluster intentionally
