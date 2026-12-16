@@ -61,8 +61,7 @@ spec:
         {{ .Values.backupDaemon.tolerations | toYaml | indent 8 | trim }}
       {{- end }}
       securityContext:
-        {{- $securityContext := include "rabbitmq.globalPodSecurityContext" . | fromYaml }}
-        {{- $securityContext = mergeOverwrite $securityContext (.Values.backupDaemon.securityContext | default dict) }}
+        {{- $securityContext := mergeOverwrite (include "rabbitmq.globalPodSecurityContext" . | fromYaml) (.Values.backupDaemon.securityContext | default dict) }}
         {{- if and (ne (.Values.INFRA_RABBITMQ_FS_GROUP | toString) "<nil>") .Values.global.cloudIntegrationEnabled }}
         {{- $_ := set $securityContext "fsGroup" .Values.INFRA_RABBITMQ_FS_GROUP }}
         {{- end }}
