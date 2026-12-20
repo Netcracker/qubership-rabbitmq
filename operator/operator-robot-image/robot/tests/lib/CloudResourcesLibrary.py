@@ -328,3 +328,76 @@ class CloudResourcesLibrary(object):
         plugins = [plugin.strip() for plugin in content.split(',') if plugin.strip()]
         plugins = [plugin for plugin in plugins if plugin != plugin_name]
         return f"[{','.join(plugins)}]."
+
+    def get_rabbitmq_storage(self) -> str:
+        return self.get_custom_resource()['spec']['rabbitmq']['resources']['storage']
+
+    def set_rabbitmq_storage(self, storage: str):
+        self.update_custom_resource({'spec': {'rabbitmq': {'resources': {'storage': storage}}}})
+
+    def get_pvc_resize_skip_reason(self) -> str:
+        spec = self.get_custom_resource().get('spec') or {}
+        if str((spec.get('rabbitmq') or {}).get('hostpath_configuration')).lower() == 'true':
+            return 'PVC resize is not supported for hostpath configuration'
+        if str((spec.get('tests') or {}).get('waitTestResultOnJob')).lower() == 'true':
+            return 'operator blocks on test results (tests.waitTestResultOnJob), CR changes made by tests are not reconciled'
+        return ''
+
+    @staticmethod
+    def equivalent_storage(storage: str) -> str:
+        """Same size written as bare bytes (1024Mi -> 1073741824): changes the CR, not the storage size.
+        Returns an empty string when the value is not an integer with a binary suffix."""
+        factors = {'Ki': 1024, 'Mi': 1024 ** 2, 'Gi': 1024 ** 3, 'Ti': 1024 ** 4}
+        number, suffix = str(storage)[:-2], str(storage)[-2:]
+        if suffix in factors and number.isdigit():
+            return str(int(number) * factors[suffix])
+        return ''
+
+    def is_auto_reboot_enabled(self) -> bool:
+        spec = self.get_custom_resource().get('spec') or {}
+        return str((spec.get('rabbitmq') or {}).get('auto_reboot')).lower() == 'true'
+
+    def _cr_conditions(self) -> list:
+        conditions = (self.get_custom_resource().get('status') or {}).get('conditions') or []
+        return [condition for condition in conditions if isinstance(condition, dict)]
+
+    def get_failed_condition_message(self, prefix: str) -> str:
+        for condition in self._cr_conditions():
+            if condition.get('type') == 'Failed' and str(condition.get('message', '')).startswith(prefix):
+                return condition['message']
+        raise Exception(f'no Failed condition starting with "{prefix}" yet')
+
+    def reset_reconcile_watch(self):
+        self._reconcile_seen_start = False
+
+    def reconcile_finished(self) -> str:
+        """Raises until the operator has started and finished a reconcile; returns the final condition type."""
+        conditions = self._cr_conditions()
+        types = [condition.get('type') for condition in conditions]
+        if not getattr(self, '_reconcile_seen_start', False):
+            if types == ['In progress']:
+                self._reconcile_seen_start = True
+            raise Exception('operator has not started reconciling the CR change yet')
+        if not types or types[-1] not in ('Successful', 'Failed'):
+            raise Exception('operator has not finished reconciling the CR change yet')
+        return types[-1]
+
+    def get_rabbit_pods_state(self) -> dict:
+        """Maps each RabbitMQ pod name to its UID and total container restart count."""
+        pods = self._v1_apps_api.list_namespaced_pod(self.namespace, label_selector='app=rmqlocal').items
+        return {pod.metadata.name: f'{pod.metadata.uid}/'
+                                   f'{sum(s.restart_count for s in pod.status.container_statuses or [])}'
+                for pod in pods}
+
+    def get_data_volume_sizes(self, pod_names: list) -> dict:
+        """Maps each pod to the size in KiB of the filesystem mounted at /var/lib/rabbitmq (the RabbitMQ PVC)."""
+        sizes = {}
+        for pod_name in pod_names:
+            resp, error = self.k8s_lib.execute_command_in_pod(
+                name=pod_name,
+                namespace=self.namespace,
+                command="df -Pk /var/lib/rabbitmq | tail -1 | awk '{print $2}'",
+                shell='/bin/sh'
+            )
+            sizes[pod_name] = int(str(resp).strip())
+        return sizes

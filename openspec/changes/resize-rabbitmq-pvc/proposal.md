@@ -33,6 +33,7 @@ Not breaking: the feature only activates when the requested storage differs from
 ## Impact
 
 - **`operator/src/handler.py`**: new gate and resize logic on `KubernetesHelper`, called from the create/update reconcile before `update_config()` and before `update_stateful_set()`. Reuses `list_rmq_pvcs` (`:444`), `get_expected_rmq_pvc_names` (`:456`), `is_hostpath` (`:659`), `update_status` (`:1960`) and `check_cluster_state`.
+- **`operator/src/pvc_resize.py`** (new): dependency-free helpers (quantity parsing, size classification, messages, ordinal order), added to `operator/Dockerfile`; unit-tested by `operator/test_pvc_resize.py`.
 - **`operator/charts/helm/rabbitmq/values.yaml`** and **`values.schema.json`**: possible increase of `statusProvisioner.podReadinessTimeout` (currently `300`), which is shorter than the 10-minute resize budget. Resolved in design.
 - **`docs/public/installation.md`**: the `rabbitmq.resources.storage` row (`:916`) gains the expansion requirement and the no-shrink note.
 - **`operator/operator-robot-image/robot/tests/persistence/`**: new Robot suite covering the resize scenarios.

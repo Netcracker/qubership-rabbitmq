@@ -94,13 +94,20 @@ Always-restart trades an avoidable rolling restart on some StorageClasses for de
 
 ### 5. A pod finalizer, not a scale-down, to hold the volume unmounted
 
-**Chosen:** To cycle a broker, add finalizer `netcracker.com/pvc-resize` to the pod, delete the pod, wait for its containers to stop, wait for the volume to reach the requested capacity, then remove the finalizer so the StatefulSet recreates the pod.
+**Chosen:** To cycle a broker, add finalizer `netcracker.com/pvc-resize` to the pod, delete the pod, wait for its containers to stop, wait for the controller-side expansion to finish, then remove the finalizer so the StatefulSet recreates the pod, and finally wait for the PVC to report the requested capacity.
+
+The wait is split in two because PVC `status.capacity` is not a usable signal while the pod is held. On CSI drivers that need node-side expansion (most block drivers), the resizer grows the backing volume, sets the `FileSystemResizePending` condition on the claim and leaves `status.capacity` unchanged; kubelet updates `status.capacity` only after it has grown the filesystem, which happens when the next pod mounts the volume. Waiting for `status.capacity` before releasing the pod would therefore always time out on those drivers. So:
+
+1. While held: done when `status.capacity` already reaches the request (full controller-side or online expansion), **or** the claim carries `FileSystemResizePending`. The bound PV is deliberately not read: PVs are cluster-scoped and would need a ClusterRole (the same reason as Decision 6), and the two claim-level signals already cover drivers with and without node-side expansion.
+2. After the recreated pod is Ready: done when `status.capacity` reaches the request.
+
+Both waits draw on the same 10-minute per-broker budget. Restarts are still unconditional (Decision 4); the conditions only decide when it is safe to release the pod and when the broker counts as resized.
 
 The finalizer is load-bearing, not incidental. Offline filesystem expansion can only complete while the volume is unmounted, but the StatefulSet recreates a deleted pod within seconds and remounts the volume first. Holding the pod in `Terminating` with its containers stopped keeps the volume unmounted for exactly the window the resize controller needs.
 
 **Alternative considered:** scaling the StatefulSet replicas to 0 and back. Rejected for the non-hostpath topology, where a single StatefulSet holds all N replicas — scaling it to 0 takes the whole cluster down and loses quorum, directly contradicting the availability requirement. Per-broker scaling is only expressible in the hostpath topology, which this change does not support.
 
-Crash recovery relies on finalizer presence alone: a pod found already carrying the finalizer at the start of a reconcile was held by a previous, interrupted run, and is released once its volume has reached the requested size. No additional state field is introduced.
+Crash recovery relies on finalizer presence alone: a pod found already carrying the finalizer at the start of a reconcile was held by a previous, interrupted run, and is released once its controller-side expansion is done. Likewise, when the requested size is unchanged but a broker's claim still reports a `status.capacity` below its request (a previous run patched the claim but failed before cycling that broker), that broker is cycled; a fully resized cluster has no such broker, so an unchanged deploy stays a no-op. No additional state field is introduced.
 
 ### 6. Do not pre-check `allowVolumeExpansion`
 
@@ -120,6 +127,12 @@ This matches both the StatefulSet controller's own rolling-update direction and 
 
 hostPath PVs have no expansion controller, so a patched claim would stay pending until the 10-minute budget expired and then report a misleading timeout. Failing immediately with an accurate message is strictly better. A silent no-op was rejected because that is precisely the current broken behaviour this change exists to remove.
 
+### 9. Pure helpers in a separate module
+
+**Chosen:** The quantity parser, the size classifier, the message strings and the ordinal order live in a new module `operator/src/pvc_resize.py`, which has no `kopf` or `kubernetes` imports. The cluster-facing gate, patch and pod cycle stay on `KubernetesHelper` in `handler.py`.
+
+`handler.py` cannot be imported by a unit test: at import time it sends logging to `/proc/1/fd/1` and builds a Kubernetes client, raising when there is no in-cluster config or kubeconfig. That fails on a workstation and in the `docker build` test step, which runs `unittest discover` without cluster access. A dependency-free module is tested the same way `test_upgrade_path.py` tests `upgrade_path.py`. The cost is one more `COPY` line in `operator/Dockerfile`.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |
@@ -137,6 +150,8 @@ hostPath PVs have no expansion controller, so a patched claim would stay pending
 3. Clusters already showing the divergence described in proposal.md — StatefulSet template larger than the actual PVCs — are repaired by the first deploy after this change, because the gate compares against the live PVC size rather than the template.
 4. **Rollback:** revert the operator image. Volumes already grown stay grown, which is safe; the only loss is the ability to grow them further. Reverting `rabbitmq.resources.storage` to its smaller original value is *not* a rollback path — it will be rejected as a shrink. Leave the value at the grown size.
 
+Documentation check: before this change, no markdown file under `docs/` mentioned `resiz`, `expansion` or `allowVolumeExpansion`, so no existing statement that PVCs cannot be resized had to be removed. The new behaviour is documented on the `rabbitmq.resources.storage` and `rabbitmq.hostpath_configuration` rows and in the hostpath upgrade note of `installation.md`.
+
 ## Open Questions
 
-- How `statusProvisioner.podReadinessTimeout` is scoped by the status provisioner image, and therefore whether its default must be raised. Answerable by a cluster test during implementation; the fallback is a values default bump that changes neither the specs, the approach, nor the task breakdown.
+- ~~How `statusProvisioner.podReadinessTimeout` is scoped by the status provisioner image, and therefore whether its default must be raised.~~ **Resolved — no change needed.** Every status-provisioner template (`templates/status-provisioner/*.yaml`, line 1) is gated on `statusProvisioner.enabled` **and** `externalRabbitmq.enabled`. In external mode the chart deploys no RabbitMQ pods or PVCs, so the job never runs alongside a resize. For operator-managed deployments the deploy outcome is the `RabbitMQService` CR condition written by the operator itself. The other similarly named value, `global.podReadinessTimeout`, is read only by the backup daemon readiness wait (`handler.py:236`), not by the RabbitMQ pod path. `values.yaml` and `values.schema.json` are therefore unchanged.
