@@ -119,3 +119,23 @@ cluster, network partition, vhost down, queue corruption, memory/disk
 alarm, OOMKilled or CrashLoopBackOff pods, blocked publishers,
 .erlang.cookie or NFS errors, or a failed upgrade — apply the
 `troubleshoot-rabbitmq` skill.
+
+## Helm chart checks
+
+After changing a Helm chart or its values profiles, run these from the
+repository root.
+
+```bash
+helm lint operator/charts/helm/rabbitmq
+
+for chart in operator/charts/helm/rabbitmq; do
+  for profile in "$chart"/value-profiles/*.yaml; do
+    helm template test "$chart" -f "$profile" \
+      --api-versions gateway.networking.k8s.io/v1 \
+      --api-versions networking.k8s.io/v1/Ingress > /dev/null &&
+      echo "PASS $profile" || echo "FAIL $profile"
+  done
+done
+```
+
+The lint command must succeed and every profile must print `PASS`.

@@ -1,0 +1,45 @@
+global:
+  cloudIntegrationEnabled: false
+rabbitmq:
+  auto_reboot: true
+  validate_state: false
+  replicas: 3
+  fsGroup: 5000
+  runAsUser: 5000
+  custom_params:
+    rabbitmq_default_user: admin
+    rabbitmq_default_password: admin
+    rabbitmq_vm_memory_high_watermark: 80%
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    storageclass: default
+  storage: 1Gi
+  ingress:
+    enabled: true
+    host: rabbitmq.example.com
+  enabledPlugins:
+    - rabbitmq_shovel
+    - rabbitmq_prometheus
+  perQueueMetrics: true
+backupDaemon:
+  enabled: true
+  storageClass: default
+  securityContext:
+    fsGroup: 5000
+    runAsUser: 5000
+tests:
+  runTests: true
+  runTestsOnly: false
+  timeout: 300
+  tags: smokeORrabbitmq_images
+  waitTestResultOnJob: true
+name: rabbitmq-service
+rabbitmqPrometheusMonitoring: true
+ESCAPE_SEQUENCE: true
+DEPLOY_W_HELM: true
+
