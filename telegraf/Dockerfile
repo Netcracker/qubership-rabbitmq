@@ -1,4 +1,4 @@
-FROM telegraf:1.40.1-alpine@sha256:6606553b5019151de171984e9ce938eac859d6987aa5329c420597737bf1a9a0
+FROM telegraf:1.40.4-alpine@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1
 
 ENV RABBITMQ_MONITORING_HOME=/opt/rabbitmq-monitoring \
     MONITORING_LOGS=/tmp/monitoring/logs \
