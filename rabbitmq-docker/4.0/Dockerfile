@@ -1,4 +1,4 @@
-FROM library/rabbitmq:4.3.6-management-alpine@sha256:3505b6096cdbc083bcc363e74366f575ecd0c1a55be4dadcbc60fa08e34647e1
+FROM library/rabbitmq:4.3.6-management-alpine
 
 COPY docker-entrypoint.sh /usr/local/bin/
 COPY scripts/get_user /bin/
