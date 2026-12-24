@@ -1,4 +1,9 @@
+# Package mirror overrides for internal builds. `docker build .` without arguments is unchanged.
+#   docker build --build-arg APK_REPO=https://mirror.example.com/alpine \
+#                --build-arg PIP_INDEX_URL=https://mirror.example.com/api/pypi/group/simple .
 FROM python:3.10.22-alpine3.24@sha256:8ca9f9d0f4df2af674092e7e9d79ce7985e783cecfe070f8ea850801b6520bf7
+ARG APK_REPO=""
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
 ENV WORKDIR=/opt/operator/ \
     USER_UID=1000 \
@@ -16,6 +21,13 @@ COPY src/velero_delete_pods_rmqlocal.py ${WORKDIR}
 COPY rabbitmq.properties ${WORKDIR}rabbitmq.properties
 COPY build/user_setup /usr/local/bin
 COPY build/entrypoint /usr/local/bin
+
+RUN set -eu; \
+    if [ -n "$APK_REPO" ]; then \
+      alpine_release="$(cat /etc/alpine-release)"; \
+      apk_mirror="${APK_REPO%/}/v${alpine_release%.*}"; \
+      printf '%s\n' "$apk_mirror/main" "$apk_mirror/community" > /etc/apk/repositories; \
+    fi
 
 RUN apk add --update --no-cache bash build-base apk-tools \
     && apk upgrade --no-cache --available \
