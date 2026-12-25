@@ -10,7 +10,7 @@ rules:
 - apiGroups:
   - {{ .Values.operator.apiGroup }}
   resources:
-  - "*"
+  - rabbitmqservices
   verbs:
   - create
   - get
@@ -19,6 +19,14 @@ rules:
   - update
   - watch
   - delete
+- apiGroups:
+  - {{ .Values.operator.apiGroup }}
+  resources:
+  - rabbitmqservices/status
+  verbs:
+  - get
+  - patch
+  - update
 - apiGroups:
   - ""
   resources:
