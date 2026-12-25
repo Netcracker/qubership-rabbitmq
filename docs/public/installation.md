@@ -232,7 +232,27 @@ To avoid using `cluster-wide` rights during the deployment, the following condit
     - apiGroups:
         - netcracker.com
       resources:
-        - "*"
+        - rabbitmqservices
+      verbs:
+        - create
+        - get
+        - list
+        - patch
+        - update
+        - watch
+        - delete
+    - apiGroups:
+        - netcracker.com
+      resources:
+        - rabbitmqservices/status
+      verbs:
+        - get
+        - patch
+        - update
+    - apiGroups:
+        - netcracker.com
+      resources:
+        - sitemanagers
       verbs:
         - create
         - get
