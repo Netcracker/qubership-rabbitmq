@@ -121,11 +121,19 @@ Set Replicas
 
 Change Rabbitmq Password With Function
     [Arguments]  ${pod_name}  ${password}
+    ${error}=  Set Variable  ${EMPTY}
     FOR  ${i}  IN RANGE  30
         ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
         ${username}=  Get User From Secret  ${secret}
-        ${result}  ${error}=  Execute Command In Pod  ${pod_name}  ${NAMESPACE}
-        ...  change_password ${username} ${password}
+        TRY
+            ${result}  ${error}=  Execute Command In Pod  ${pod_name}  ${NAMESPACE}
+            ...  change_password ${username} ${password}
+        EXCEPT  AS  ${err}
+            ${error}=  Set Variable  ${err}
+            Log  change_password exec failed, retrying: ${err}
+            Sleep  10s
+            CONTINUE
+        END
         ${error}=  Normalize Exec Stderr  ${error}
         Log  result: ${result} error: ${error}
         ${ok}=  Run Keyword And Return Status  Should Be Empty  ${error}

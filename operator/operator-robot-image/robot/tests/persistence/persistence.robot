@@ -47,13 +47,30 @@ Kill All Pods
     Clean User
     Clean Vhost
 
-Verify Password Applied
+Password In Secret Equals
     [Arguments]  ${password}
     ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
     ${current_password}=  Get Password From Secret  ${secret}
     Should Be Equal As Strings  ${current_password}  ${password}
-    ${alive}=  Check Management Auth With Password  ${password}
-    Should Be True  ${alive}
+
+Verify Password On All Nodes
+    [Arguments]  ${password}
+    ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
+    ${username}=  Get User From Secret  ${secret}
+    ${pods}=  Get Pods  ${NAMESPACE}
+    ${checked}=  Set Variable  ${0}
+    FOR  ${pod}  IN  @{pods}
+        ${name}=  Set Variable  ${pod.metadata.name}
+        Continue For Loop If  'rmqlocal' not in '${name}'
+        Check Management Auth On Pod  ${pod.status.pod_ip}  ${username}  ${password}  ${name}
+        ${checked}=  Evaluate  $checked + 1
+    END
+    Should Be True  ${checked} > 0  no RabbitMQ pods to check the password on
+
+Verify Password Applied
+    [Arguments]  ${password}
+    Password In Secret Equals  ${password}
+    Verify Password On All Nodes  ${password}
 
 Verify RabbitMQ Accepts Password
     [Arguments]  ${password}
@@ -65,14 +82,25 @@ Wait Until Cluster Is Ready
     Wait Until Keyword Succeeds  20 min  20 s  Check Cluster  ${replicas}
 
 Wait Until Operator Applies Credentials
-    [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min
+    [Arguments]  ${password}  ${check_secret}=${TRUE}  ${timeout}=35 min  ${require_rollout}=${TRUE}
     Reset Credentials Rollout Watch
-    Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
-    Run Keyword If  ${check_secret}
-    ...  Wait Until Keyword Succeeds  10 min  15 s  Verify Password Applied  ${password}
-    ...  ELSE  Wait Until Keyword Succeeds  10 min  15 s  Verify RabbitMQ Accepts Password  ${password}
+    IF  ${require_rollout}
+        Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
+    ELSE
+        ${rollout_started}=  Run Keyword And Return Status
+        ...  Wait Until Keyword Succeeds  3 min  10 s  Credentials Rollout Started
+        IF  ${rollout_started}
+            Wait Until Keyword Succeeds  ${timeout}  15 s  Credentials Rollout Finished
+        ELSE
+            Log  the operator did not start the credentials rollout, verifying the password directly  WARN
+        END
+    END
+    IF  ${check_secret}
+        Wait Until Keyword Succeeds  10 min  15 s  Password In Secret Equals  ${password}
+    END
     Wait For RabbitMQ Pods Ready  20 min
-    
+    Wait Until Keyword Succeeds  10 min  30 s  Verify Password On All Nodes  ${password}
+
 Change Rabbitmq Password Through Operator
     [Arguments]  ${username}  ${password}
     Change Rabbitmq Password With Operator  ${username}  ${password}
@@ -88,6 +116,11 @@ Change Rabbitmq Password Through Function And Verify
     Change Rabbitmq Password With Function  ${pod_name}  ${password}
     Wait Until Keyword Succeeds  ${timeout}  15 s  Verify Password Applied  ${password}
 
+Change Rabbitmq Password Through Function And Wait For Rollout
+    [Arguments]  ${pod_name}  ${password}  ${timeout}=35 min
+    Change Rabbitmq Password With Function  ${pod_name}  ${password}
+    Wait Until Operator Applies Credentials  ${password}  timeout=${timeout}  require_rollout=${FALSE}
+
 Change Rabbitmq Password With Operator Teardown
     [Arguments]  ${pod_name}  ${old_password}  ${secret_change}
 
@@ -96,13 +129,19 @@ Change Rabbitmq Password With Operator Teardown
     Run Keyword If  '${secret_change}' != '${EMPTY}'
     ...  Run Keyword And Ignore Error  Set Secret Change Field  ${secret_change}
 
-Change Rabbitmq Password With Function Teardown
-    [Arguments]  ${pod_name}  ${old_password}
+Ensure Original Password
+    [Arguments]  ${pod_name}  ${password}
     ${secret}=  Get Secret  rabbitmq-default-secret  ${NAMESPACE}
     ${current_password}=  Get Password From Secret  ${secret}
-    Run Keyword If  '${current_password}' != '${old_password}'
-    ...  Change Rabbitmq Password Through Function  ${pod_name}  ${old_password}  10 min
-    ...  ELSE  Wait Until Keyword Succeeds  10 min  15 s  Verify RabbitMQ Accepts Password  ${old_password}
+    Run Keyword If  '${current_password}' != '${password}'
+    ...  Change Rabbitmq Password Through Function  ${pod_name}  ${password}  10 min
+    ...  ELSE  Wait Until Keyword Succeeds  10 min  15 s  Verify RabbitMQ Accepts Password  ${password}
+
+Change Rabbitmq Password With Function Teardown
+    [Arguments]  ${pod_name}  ${old_password}
+    Run Keyword If Test Failed
+    ...  Run Keyword And Ignore Error  Ensure Original Password  ${pod_name}  ${old_password}
+    Run Keyword If Test Passed  Ensure Original Password  ${pod_name}  ${old_password}
 
 *** Test Cases ***
 Test Change Rabbitmq Password With Operator
@@ -149,14 +188,14 @@ Test Change Password Function With Kill All Pods
 
     Wait Until Keyword Succeeds  5 min  15 s  Verify Password Applied  ${old_password}
 
-    Change Rabbitmq Password Through Function And Verify  ${pod_name}  ${NEW_PASS}
+    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${NEW_PASS}
 
     Force Kill All Pods  ${pod_names}  at_once
     Wait For RabbitMQ Pods Ready
     Wait Until Keyword Succeeds  5 min  15 s  Verify Password Applied  ${NEW_PASS}
     ${pod_name}=  Get First Rabbit Pod
 
-    Change Rabbitmq Password Through Function And Verify  ${pod_name}  ${old_password}
+    Change Rabbitmq Password Through Function And Wait For Rollout  ${pod_name}  ${old_password}
 
     [Teardown]  Change Rabbitmq Password With Function Teardown  ${pod_name}  ${old_password}
 
