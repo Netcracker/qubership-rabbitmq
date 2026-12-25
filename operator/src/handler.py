@@ -672,6 +672,8 @@ class KubernetesHelper:
         logger.info(f'resizing PVC {pvc_name} of broker {pod_name}')
         if not recovering:
             self.check_cluster_state(replicas=nodes)
+            if not self._pod_ready(pod_name):
+                self._fail_storage_resize(pvc_resize.not_ready_message(pod_name))
         self.hold_rabbit_pod_down(pod_name)
         budget = self._wait_until(lambda: self._pvc_controller_expansion_done(pvc_name, desired),
                                   pvc_resize.RESIZE_TIMEOUT_SECONDS, pvc_resize.timeout_message(ordinal))

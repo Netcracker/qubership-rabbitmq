@@ -82,15 +82,20 @@ There is a second reason: the orphan-delete window leaves the pods briefly unman
 
 **Chosen:** After patching the PVCs, every broker is cycled, one at a time, regardless of whether the StorageClass expanded the filesystem online.
 
-The reference implementation polls for a `Resizing` / `FileSystemResizePending` condition and skips the restart when expansion completed online. That is strictly less code to *not* do, and avoids a worse problem: with conditional restarts, whether brokers restart depends on the cluster's CSI driver, so the "restarted one at a time" scenario is unobservable on a driver that expands online and cannot be covered by a Robot test that passes everywhere.
+The reference implementation polls for a `Resizing` / `FileSystemResizePending` condition and skips the restart when expansion completed online. Rejected, because a conditional skip reintroduces the failure mode this change exists to remove.
+
+The bug described in proposal.md is *silent divergence*: the claim reports the new size, the filesystem keeps the old one, and the deploy reports success. A conditional skip is only ever as trustworthy as the CSI driver's condition reporting. When a driver sets `FileSystemResizePending` late, reports it ambiguously, or never sets it, the skip fires, `status.capacity` never converges, and the deploy succeeds over a volume that was never grown - the original bug, rebuilt on a different trigger. Always cycling makes node-side expansion unconditional, so convergence is *enforced* by the post-restart capacity wait rather than *inferred* from a condition that may not arrive. The operator ships across OpenShift, EKS, AKS and bare-metal Ceph; per-driver reporting fidelity is not something it can assume.
 
 | | Conditional restart | Always restart |
 |---|---|---|
-| Code paths | two | one |
+| Capacity convergence | inferred from a driver condition | enforced by an explicit wait |
+| Divergence risk when the driver misreports | silent success on an ungrown volume | none |
 | Disruption on online-expansion StorageClasses | none | one rolling restart |
-| Spec scenario testable on any cluster | no | yes |
+| Resume states to disambiguate | three | two |
 
-Always-restart trades an avoidable rolling restart on some StorageClasses for deterministic, testable behaviour and less code. A storage increase is a deliberate, infrequent operation, and the restart is one broker at a time with quorum maintained.
+Three further points support it. Determinism: `installation.md` documents that an increase triggers a one-at-a-time broker restart, and that statement is only true on every cluster under always-restart. Precedent: `reboot_pods` (`handler.py:1421-1438`) already cycles every broker one at a time with a cluster-health check between each whenever `auto_reboot` is set, so this is the operator's established answer to a configuration change, not a new imposition. Resume: crash recovery keys on finalizer presence plus a capacity lag alone (see the end of Decision 5); a conditional skip would add a third state - *skipped because expansion finished online* versus *skipped because the operator died* - on the hardest path to verify.
+
+The cost is accepted deliberately and is bounded: one rolling restart, one broker at a time, quorum maintained, only when the size actually changes. Note that the two `check_cluster_state` calls per broker sleep 30s before their first probe, so a grow pays that latency per broker even when every volume expands online instantly. A storage increase is a deliberate, infrequent operation; a silently ungrown volume is discovered months later when the disk fills.
 
 ### 5. A pod finalizer, not a scale-down, to hold the volume unmounted
 

@@ -36,7 +36,7 @@ Not breaking: the feature only activates when the requested storage differs from
 - **`operator/src/pvc_resize.py`** (new): dependency-free helpers (quantity parsing, size classification, messages, ordinal order), added to `operator/Dockerfile`; unit-tested by `operator/test_pvc_resize.py`.
 - **`operator/charts/helm/rabbitmq/values.yaml`** and **`values.schema.json`**: possible increase of `statusProvisioner.podReadinessTimeout` (currently `300`), which is shorter than the 10-minute resize budget. Resolved in design.
 - **`docs/public/installation.md`**: the `rabbitmq.resources.storage` row (`:916`) gains the expansion requirement and the no-shrink note.
-- **`operator/operator-robot-image/robot/tests/persistence/`**: new Robot suite covering the resize scenarios.
+- **No Robot integration tests**: the feature is covered by unit tests only. The integration-test Role has no access to `persistentvolumeclaims`, so a suite cannot assert on claim names or sizes, and a grow cannot be reverted - it would leave the namespace un-deployable, because the next deploy with the original values is rejected as a shrink. See tasks.md section 7.
 - **No RBAC changes**: `templates/role.yaml:24-40` already grants the operator `create/get/list/patch/update/watch/delete` on `pods` and `persistentvolumeclaims`. No `storageclasses` read is needed because `allowVolumeExpansion` is not pre-checked.
 - **No CRD changes, no new Helm parameter, no backup daemon or image changes.**
 - Out of scope: `hostpath_configuration` deployments (rejected, not supported), the Backup Daemon PVC, and retroactive resize of volumes provisioned before this change but never requested larger.

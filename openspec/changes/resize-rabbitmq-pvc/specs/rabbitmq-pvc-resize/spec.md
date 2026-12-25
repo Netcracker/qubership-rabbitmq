@@ -62,7 +62,14 @@ When the requested RabbitMQ storage size equals the current size of the RabbitMQ
 
 ### Requirement: Availability preserved during expansion
 
-During an expansion the RabbitMQ brokers SHALL be restarted one at a time, in descending pod ordinal order, so that the remaining brokers stay available and quorum is never lost. The deployment SHALL verify cluster health before taking a broker down and after it returns, and SHALL NOT proceed to the next broker while the cluster is unhealthy.
+During an expansion the RabbitMQ brokers SHALL be restarted one at a time, in descending pod ordinal order, so that the remaining brokers stay available and quorum is never lost. The deployment SHALL verify cluster health before taking a broker down and after it returns, and SHALL NOT proceed to the next broker while the cluster is unhealthy. A broker SHALL NOT be taken down unless its own pod is running and ready, so that a broker whose volume is not mounted is never deleted in order to resize it.
+
+#### Scenario: A broker that is not ready is never taken down
+
+- **WHEN** an expansion reaches a broker whose pod is not running and ready
+- **THEN** that broker is not taken down
+- **AND** the deployment fails with a message naming that pod
+- **AND** no volume is modified for that broker
 
 #### Scenario: Brokers are cycled one at a time
 

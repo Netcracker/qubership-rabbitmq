@@ -64,5 +64,9 @@ def timeout_message(ordinal) -> str:
     return f'timeout waiting for server {ordinal} PVC resize'
 
 
+def not_ready_message(pod_name) -> str:
+    return f'pod {pod_name} is not running and ready, its PVC is not resized'
+
+
 def descending_ordinals(replicas: int) -> list:
     return list(range(replicas - 1, -1, -1))

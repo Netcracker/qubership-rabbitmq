@@ -22,6 +22,7 @@ The pure logic goes into a new module `operator/src/pvc_resize.py` with no `kopf
 - [x] 3.4 Add a method that holds one broker down: add the finalizer, delete the pod if it has no `deletionTimestamp`, and wait until all its containers report `terminated` or `waiting` so the volume is unmounted
 - [x] 3.5 Add the per-broker cycle: verify cluster health, hold the broker down, wait for the controller-side expansion (3.2a), remove the finalizer so the StatefulSet recreates the pod, wait for readiness, wait for the PVC capacity (3.2b), then verify cluster health again and abort the whole resize if it is not healthy
 - [x] 3.6 Add the loop that walks ordinals from `replicas - 1` down to `0`, calling the per-broker cycle for each, and releases any pod already carrying the finalizer from a previous interrupted run once its controller-side expansion is done
+- [x] 3.7 Gate the per-broker cycle on the broker's own pod being running and ready, using the existing `_pod_ready`, and fail the deploy naming the pod when it is not. No separate PVC `Bound` check is needed: an unbound claim cannot be mounted, so its pod can never be ready, and the readiness gate already covers it. Skip the gate on the recovery path (`recovering=True`), where the pod is deliberately held down and can never report ready. This also prevents a `volumeBindingMode: WaitForFirstConsumer` deadlock, where deleting the pod would remove the very consumer the claim is waiting on
 
 ## 4. Operator — wiring into the reconcile
 
@@ -44,15 +45,14 @@ The pure logic goes into a new module `operator/src/pvc_resize.py` with no `kopf
 - [x] 6.3 Run `helm lint operator/charts/helm/rabbitmq` and confirm it passes
 - [x] 6.4 Run `helm template operator/charts/helm/rabbitmq` and confirm the rendered status-provisioner job carries the intended timeout and that no other manifest changed
 
-## 7. Robot integration tests
+## 7. Robot integration tests - not applicable
 
-- [ ] 7.1 Add a suite under `operator/operator-robot-image/robot/tests/persistence/` for PVC resize, reusing keywords from `robot/tests/keywords.robot` and tagging it so it can be selected via `tests.tags`
-- [ ] 7.2 Test: a shrink request fails the deploy with the shrink message and leaves PVC sizes and queue data unchanged
-- [ ] 7.3 Test: an unchanged storage size causes no PVC modification and no pod restart
-- [ ] 7.4 Test: a grow request results in every `rmqlocal` PVC reporting the new size, the same PVC names as before, queues and messages intact, and all pods Running
-- [ ] 7.5 Test: during a grow, at most one RabbitMQ pod is unavailable at a time and the cluster keeps quorum
-- [ ] 7.6 Test: the Backup Daemon PVC (`data-rabbitmq-backup-daemon`) is unchanged by a RabbitMQ storage resize, guarding the `app=rmqlocal` selector that scopes the feature
-- [ ] 7.7 Add any Python helpers the suite needs under `robot/tests/lib/`
+This feature is verified by unit tests only (section 5); no Robot suite is added. Two reasons, both structural:
+
+- The integration-test Role (`templates/integration_tests/role.yaml`) grants `pods`, `pods/exec`, `services`, `secrets`, `statefulsets` and `deployments/scale`, but **not `persistentvolumeclaims`**. A suite therefore cannot read a claim's name, requested size or `status.capacity` - exactly the state every scenario asserts on - and cannot see the Backup Daemon claim at all.
+- A grow cannot be undone. After a test grew the volumes, the next deploy with the original values is classified as a shrink and rejected, leaving the namespace un-deployable until someone edits the values by hand.
+
+The resize is also only reachable by mutating the CR and awaiting a reconcile, so it falls outside the project rule that mandates Robot coverage for features testable *without* a redeploy. Do not re-add these tasks without first granting the test Role read access to `persistentvolumeclaims`.
 
 ## 8. Documentation
 
@@ -62,5 +62,5 @@ The pure logic goes into a new module `operator/src/pvc_resize.py` with no `kopf
 
 ## 9. Build verification
 
-- [ ] 9.1 Run `docker build` for `operator/` and confirm the image builds with the modified `handler.py`
+- [x] 9.1 Run `docker build` for `operator/` and confirm the image builds with the modified `handler.py`
 - [x] 9.2 Add `src/pvc_resize.py` to `operator/Dockerfile` (COPY and chmod) and copy `test_pvc_resize.py` into the build-time test step so it runs during `docker build`

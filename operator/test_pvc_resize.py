@@ -85,6 +85,10 @@ class MessagesTest(unittest.TestCase):
     def test_timeout_message(self):
         self.assertEqual(pvc_resize.timeout_message(2), 'timeout waiting for server 2 PVC resize')
 
+    def test_not_ready_message(self):
+        self.assertEqual(pvc_resize.not_ready_message('rmqlocal-2'),
+                         'pod rmqlocal-2 is not running and ready, its PVC is not resized')
+
     def test_hostpath_message(self):
         self.assertEqual(pvc_resize.HOSTPATH_UNSUPPORTED_MESSAGE,
                          'storage expansion is not supported for local persistent volumes '
