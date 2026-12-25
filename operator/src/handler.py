@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import base64
+import json
 import logging
 import math
 import os
@@ -45,6 +46,7 @@ from kubernetes.stream import stream
 
 
 
+import pvc_resize
 import rabbitconstants
 from rabbit_helper import RabbitHelper
 from rabbit_helper import join_maps
@@ -516,6 +518,192 @@ class KubernetesHelper:
         status['pvcStatus'] = {'annotations': dict(annotations or {})}
         cr_status['status'] = status
         self.update_custom_resource_status(cr_status)
+
+    def _fail_storage_resize(self, message):
+        logger.error(message)
+        self.update_status(FAILED, "Error", message)
+        time.sleep(5)
+        raise kopf.PermanentError(message)
+
+    def get_rmq_pvc_sizes(self):
+        """Requested storage of existing RabbitMQ data PVCs (app=rmqlocal only) and the desired storage."""
+        expected = set(self.get_expected_rmq_pvc_names())
+        current = {}
+        for pvc in self.list_rmq_pvcs():
+            requests_ = (pvc.spec.resources.requests or {}) if pvc.spec.resources else {}
+            if pvc.metadata.name in expected and 'storage' in requests_:
+                current[pvc.metadata.name] = requests_['storage']
+        return current, self._res['storage']
+
+    def check_storage_resize(self) -> str:
+        """Validation gate. Performs no write; fails the deploy on a forbidden storage change."""
+        current, desired = self.get_rmq_pvc_sizes()
+        if not current:
+            return pvc_resize.UNCHANGED
+        largest = max(current.values(), key=pvc_resize.parse_quantity)
+        smallest = min(current.values(), key=pvc_resize.parse_quantity)
+        if pvc_resize.classify_size(largest, desired) == pvc_resize.SHRINK:
+            classification = pvc_resize.SHRINK
+        else:
+            classification = pvc_resize.classify_size(smallest, desired)
+        if classification == pvc_resize.UNCHANGED:
+            return classification
+        if self.is_hostpath():
+            self._fail_storage_resize(pvc_resize.HOSTPATH_UNSUPPORTED_MESSAGE)
+        if classification == pvc_resize.SHRINK:
+            self._fail_storage_resize(pvc_resize.shrink_message(largest, desired))
+        logger.info(f'RabbitMQ storage will be expanded from {smallest} to {desired}')
+        return classification
+
+    def patch_rmq_pvcs_storage(self, desired):
+        for pvc_name in self.get_expected_rmq_pvc_names():
+            try:
+                pvc = self._v1_apps_api.read_namespaced_persistent_volume_claim(pvc_name, self._workspace)
+            except ApiException as exception:
+                if exception.status == 404:
+                    continue
+                raise
+            if pvc_resize.size_reached(pvc.spec.resources.requests.get('storage'), desired):
+                continue
+            pvc.spec.resources.requests['storage'] = desired
+            try:
+                self._v1_apps_api.replace_namespaced_persistent_volume_claim(pvc_name, self._workspace, pvc)
+            except ApiException as exception:
+                try:
+                    reason = json.loads(exception.body).get('message', exception.body)
+                except (TypeError, ValueError):
+                    reason = exception.body or exception.reason
+                self._fail_storage_resize(f'PVC {pvc_name} resize is rejected: {reason}')
+            logger.info(f'PVC {pvc_name} storage request is set to {desired}')
+
+    def _read_pod_or_none(self, pod_name):
+        try:
+            return self._v1_apps_api.read_namespaced_pod(pod_name, self._workspace)
+        except ApiException as exception:
+            if exception.status == 404:
+                return None
+            raise
+
+    def _set_pod_resize_finalizer(self, pod_name, present):
+        for _ in range(5):
+            pod = self._read_pod_or_none(pod_name)
+            if pod is None:
+                return
+            finalizers = list(pod.metadata.finalizers or [])
+            if (pvc_resize.RESIZE_FINALIZER in finalizers) == present:
+                return
+            if present:
+                finalizers.append(pvc_resize.RESIZE_FINALIZER)
+            else:
+                finalizers.remove(pvc_resize.RESIZE_FINALIZER)
+            body = {'metadata': {'finalizers': finalizers, 'resourceVersion': pod.metadata.resource_version}}
+            try:
+                self._v1_apps_api.patch_namespaced_pod(pod_name, self._workspace, body)
+                return
+            except ApiException as exception:
+                if exception.status != 409:
+                    raise
+                time.sleep(2)
+        self._fail_storage_resize(f'failed to update finalizer {pvc_resize.RESIZE_FINALIZER} on pod {pod_name}')
+
+    def add_pod_resize_finalizer(self, pod_name):
+        self._set_pod_resize_finalizer(pod_name, True)
+
+    def remove_pod_resize_finalizer(self, pod_name):
+        self._set_pod_resize_finalizer(pod_name, False)
+
+    def _wait_until(self, check, timeout, message):
+        """Waits until check() is true; returns the unused part of timeout, fails the deploy on expiry."""
+        start = time.time()
+        while not check():
+            if time.time() - start >= timeout:
+                self._fail_storage_resize(message)
+            time.sleep(10)
+        return timeout - (time.time() - start)
+
+    def _pod_containers_stopped(self, pod_name):
+        pod = self._read_pod_or_none(pod_name)
+        if pod is None:
+            return True
+        statuses = pod.status.container_statuses or []
+        return all(status.state.terminated or status.state.waiting for status in statuses)
+
+    def _pod_ready(self, pod_name):
+        pod = self._read_pod_or_none(pod_name)
+        if pod is None or pod.metadata.deletion_timestamp:
+            return False
+        statuses = pod.status.container_statuses or []
+        return bool(statuses) and all(status.ready for status in statuses)
+
+    def _read_pvc_or_none(self, pvc_name):
+        try:
+            return self._v1_apps_api.read_namespaced_persistent_volume_claim(pvc_name, self._workspace)
+        except ApiException as exception:
+            if exception.status == 404:
+                return None
+            raise
+
+    def _pvc_capacity_reached(self, pvc_name, desired):
+        pvc = self._read_pvc_or_none(pvc_name)
+        if pvc is None:
+            return True
+        return pvc_resize.size_reached((pvc.status.capacity or {}).get('storage'), desired)
+
+    def _pvc_controller_expansion_done(self, pvc_name, desired):
+        pvc = self._read_pvc_or_none(pvc_name)
+        if pvc is None:
+            return True
+        if pvc_resize.size_reached((pvc.status.capacity or {}).get('storage'), desired):
+            return True
+        return any(condition.type == 'FileSystemResizePending' and condition.status == 'True'
+                   for condition in pvc.status.conditions or [])
+
+    def hold_rabbit_pod_down(self, pod_name):
+        pod = self._read_pod_or_none(pod_name)
+        if pod is not None and not pod.metadata.deletion_timestamp:
+            self.add_pod_resize_finalizer(pod_name)
+            self.delete_ignore_not_found(self._v1_apps_api.delete_namespaced_pod, name=pod_name,
+                                         grace_period_seconds=None)
+        self._wait_until(lambda: self._pod_containers_stopped(pod_name), pvc_resize.RESIZE_TIMEOUT_SECONDS,
+                         f'pod {pod_name} did not stop for PVC resize')
+
+    def resize_rabbit_broker(self, ordinal, desired, nodes, recovering=False):
+        pod_name, pvc_name = f'rmqlocal-{ordinal}', f'{vct_name}-rmqlocal-{ordinal}'
+        logger.info(f'resizing PVC {pvc_name} of broker {pod_name}')
+        if not recovering:
+            self.check_cluster_state(replicas=nodes)
+            if not self._pod_ready(pod_name):
+                self._fail_storage_resize(pvc_resize.not_ready_message(pod_name))
+        self.hold_rabbit_pod_down(pod_name)
+        budget = self._wait_until(lambda: self._pvc_controller_expansion_done(pvc_name, desired),
+                                  pvc_resize.RESIZE_TIMEOUT_SECONDS, pvc_resize.timeout_message(ordinal))
+        self.remove_pod_resize_finalizer(pod_name)
+        self._wait_until(lambda: self._pod_ready(pod_name), pvc_resize.RESIZE_TIMEOUT_SECONDS,
+                         f'pod {pod_name} did not become Ready after PVC resize')
+        self._wait_until(lambda: self._pvc_capacity_reached(pvc_name, desired), max(budget, 0),
+                         pvc_resize.timeout_message(ordinal))
+        self.check_cluster_state(replicas=nodes)
+        logger.info(f'broker {pod_name} runs on resized PVC {pvc_name}')
+
+    def resize_rabbit_brokers(self, classification, desired):
+        nodes = self.get_rabbit_pods_count()
+        held = {pod.metadata.name for pod in self.get_rabbit_pods().items
+                if pvc_resize.RESIZE_FINALIZER in (pod.metadata.finalizers or [])}
+        for ordinal in pvc_resize.descending_ordinals(min(self._spec['rabbitmq']['replicas'], nodes)):
+            pod_name, pvc_name = f'rmqlocal-{ordinal}', f'{vct_name}-rmqlocal-{ordinal}'
+            if classification == pvc_resize.GROW or pod_name in held \
+                    or not self._pvc_capacity_reached(pvc_name, desired):
+                self.resize_rabbit_broker(ordinal, desired, nodes, recovering=pod_name in held)
+
+    def apply_storage_resize(self, classification, cycle_brokers=True):
+        """Grows the RabbitMQ PVCs and cycles brokers; resumes a run interrupted on a previous deploy."""
+        if self.is_hostpath():
+            return
+        desired = self._res['storage']
+        if classification == pvc_resize.GROW:
+            self.patch_rmq_pvcs_storage(desired)
+        if cycle_brokers:
+            self.resize_rabbit_brokers(classification, desired)
 
     def list_stateful_sets(self, label_selector='app=rmqlocal'):
         return self._apps_v1_api.list_namespaced_stateful_set(namespace=self._workspace, label_selector=label_selector)
@@ -1409,11 +1597,13 @@ class KubernetesHelper:
         else:
             self.update_stateful_set("rmqlocal")
 
-    def check_cluster_state(self):
+    def check_cluster_state(self, replicas=None):
         rabbit_helper = self._build_rabbit_helper()
+        if replicas is None:
+            replicas = self._spec['rabbitmq']['replicas']
         for i in range(0, 30):
             time.sleep(30)
-            if rabbit_helper.is_cluster_alive(self._spec['rabbitmq']['replicas']):
+            if rabbit_helper.is_cluster_alive(replicas):
                 return
         self.update_status(
             FAILED,
@@ -2249,6 +2439,8 @@ def on_create(body, meta, spec, status, **kwargs):
             time.sleep(5)
             raise kopf.PermanentError("Rabbitmq nodes, pvs or selectors must be specified only in hostpath configuration.")
 
+        storage_resize = kub_helper.check_storage_resize()
+        kub_helper.apply_storage_resize(storage_resize, cycle_brokers=rabbit_exist_before)
         kub_helper.update_config()
         kub_helper.reconcile_pvc_annotations({})
         kub_helper.update_services()
@@ -2488,6 +2680,8 @@ def on_update(body, meta, spec, status, old, new, diff, **kwargs):
                 )
                 time.sleep(5)
                 raise kopf.PermanentError("Rabbitmq nodes, pvs or selectors must be specified only in hostpath configuration.")
+            storage_resize = kub_helper.check_storage_resize()
+            kub_helper.apply_storage_resize(storage_resize, cycle_brokers=rabbit_exist_before)
             if plan and plan.steps:
                 kub_helper.apply_version_chain(plan)
                 version_chain_applied = True
