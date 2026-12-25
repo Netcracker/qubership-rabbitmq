@@ -2,6 +2,8 @@
 
 ## Why
 
+Ticket: CPCAP-17944
+
 Deployment roles in production need explicit permissions. The RBAC wildcard check flags two Roles in
 `operator/charts/helm/rabbitmq` that grant `resources: ["*"]` under `apiGroups: netcracker.com`: `rabbitmq-operator` and
 `rabbitmq-status-provisioner`. The only resource of that group their service accounts work with is `RabbitMQService`
