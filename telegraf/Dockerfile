@@ -1,7 +1,7 @@
 # Package mirror overrides for internal builds. `docker build .` without arguments is unchanged.
 #   docker build --build-arg APK_REPO=https://mirror.example.com/alpine \
 #                --build-arg PIP_INDEX_URL=https://mirror.example.com/api/pypi/group/simple .
-FROM telegraf:1.40.4-alpine
+FROM telegraf:1.41.0-alpine
 
 ARG APK_REPO=""
 ARG PIP_INDEX_URL=https://pypi.org/simple
