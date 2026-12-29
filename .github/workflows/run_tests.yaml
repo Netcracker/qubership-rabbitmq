@@ -35,7 +35,7 @@ jobs:
           echo "skip_tests=$SKIP_TESTS" >> $GITHUB_OUTPUT
       - name: Wait for build.yml to complete
         if: steps.check.outputs.skip_tests == 'false'
-        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@3e428f45132119ce49d90f3770a45d4fe1d1078d  # v2.0.4
+        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@cf536587a99a23b3614aa4db4bdbf13cf36059b6  # v2.8.3
         id: wait
         with:
           workflow: build.yml
@@ -44,7 +44,7 @@ jobs:
 
   Rabbitmq-Pipeline:
     needs: Wait-for-images
-    uses: Netcracker/qubership-test-pipelines/.github/workflows/rabbitmq.yaml@e1905f040398e9ae733b0cefa7e7793b6204ecfe # v1.16.0
+    uses: Netcracker/qubership-test-pipelines/.github/workflows/rabbitmq.yaml@47f21b45831991a2bf46eb82db1da26e6b748761 # v1.21.2
     with:
       service_branch: '${{ github.head_ref || github.ref_name }}'
       pipeline_branch: 'e1905f040398e9ae733b0cefa7e7793b6204ecfe' # v1.16.0 renovate: depName=Netcracker/qubership-test-pipelines
