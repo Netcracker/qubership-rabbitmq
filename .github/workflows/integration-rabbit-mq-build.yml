@@ -54,26 +54,25 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ env.EVENT_TARGET_BRANCH }}
+          persist-credentials: false
 
       - name: Create or update tech branch
         id: update_tech_branch
         env:
           TECH_BRANCH: ${{ env.TECH_BRANCH }}
           TARGET_BRANCH: ${{ env.EVENT_TARGET_BRANCH }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "Tech branch name is: ${TECH_BRANCH}"
           echo "Target branch is: ${TARGET_BRANCH}"
           set -e
-
-          TECH_BRANCH="$TECH_BRANCH"
-          TARGET_BRANCH="$TARGET_BRANCH"
 
           git fetch origin "$TARGET_BRANCH"
 
           echo "Resetting $TECH_BRANCH to origin/$TARGET_BRANCH"
 
           git checkout -B "$TECH_BRANCH" "origin/$TARGET_BRANCH"
-          git push origin "$TECH_BRANCH" --force
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$TECH_BRANCH" --force
           echo "target_branch=$TECH_BRANCH" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
@@ -81,6 +80,7 @@ jobs:
         with:
           ref: ${{ env.TECH_BRANCH }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Load Config
         id: load_config
@@ -91,7 +91,7 @@ jobs:
           echo platforms=$platforms
 
       - name: Create Meta info (tags)
-        uses: netcracker/qubership-workflow-hub/actions/metadata-action@8d542a426ce561c7dce745f6b9cee068d1d7e101 #v2.0.10
+        uses: netcracker/qubership-workflow-hub/actions/metadata-action@cf536587a99a23b3614aa4db4bdbf13cf36059b6 # v2.8.3
         id: meta
         with:
           ref: ${{ env.TECH_BRANCH }}
@@ -112,11 +112,14 @@ jobs:
         component: ${{ fromJson(needs.update-image-reference.outputs.components) }}
     steps:
       - name: Debug tags and components
+        env:
+          TAGS: ${{ needs.update-image-reference.outputs.tags }}
+          COMPONENT: ${{ toJson(matrix.component) }}
         run: |
-          echo "Tags: ${{ needs.update-image-reference.outputs.tags }}"
-          echo "Component: ${{ toJson(matrix.component) }}"
+          echo "Tags: ${TAGS}"
+          echo "Component: ${COMPONENT}"
       - name: Docker
-        uses: netcracker/qubership-workflow-hub/actions/docker-action@8d542a426ce561c7dce745f6b9cee068d1d7e101 #v2.0.10
+        uses: netcracker/qubership-workflow-hub/actions/docker-action@cf536587a99a23b3614aa4db4bdbf13cf36059b6 # v2.8.3
         with:
           ref: ${{ env.TECH_BRANCH }}
           component: ${{ toJson(matrix.component) }}
@@ -130,7 +133,7 @@ jobs:
 
   rabbit-mq-pipeline:
     needs: [update-image-reference, multiplatform_build]
-    uses: Netcracker/qubership-test-pipelines/.github/workflows/rabbitmq.yaml@e1905f040398e9ae733b0cefa7e7793b6204ecfe # v1.16.0
+    uses: Netcracker/qubership-test-pipelines/.github/workflows/rabbitmq.yaml@47f21b45831991a2bf46eb82db1da26e6b748761 # v1.21.2
     with:
       service_branch: "${{ needs.update-image-reference.outputs.TARGET_BRANCH }}"
       versions_file: ".github/versions.yaml"
