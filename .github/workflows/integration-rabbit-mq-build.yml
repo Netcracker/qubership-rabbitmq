@@ -65,9 +65,6 @@ jobs:
           echo "Target branch is: ${TARGET_BRANCH}"
           set -e
 
-          TECH_BRANCH="$TECH_BRANCH"
-          TARGET_BRANCH="$TARGET_BRANCH"
-
           git fetch origin "$TARGET_BRANCH"
 
           echo "Resetting $TECH_BRANCH to origin/$TARGET_BRANCH"
