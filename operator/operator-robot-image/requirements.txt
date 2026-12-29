@@ -1,5 +1,5 @@
 python-dateutil==2.7.5
-wheel>=0.31.1
+wheel>=0.48.0
 flask>=0.12.5
 flask-restful>=0.3.5
 robotframework-httplibrary>=0.4.2
