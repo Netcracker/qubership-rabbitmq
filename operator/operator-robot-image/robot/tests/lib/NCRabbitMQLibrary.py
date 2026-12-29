@@ -433,6 +433,25 @@ class NCRabbitMQLibrary(object):
     def check_management_auth_with_password(self, password: str):
         return self._check_management_auth(password)
 
+    def check_management_auth_on_pod(self, pod_ip: str, username: str, password: str, pod_name: str = ""):
+        if not pod_ip:
+            raise Exception(f"pod {pod_name or pod_ip} has no IP")
+        host = f"[{pod_ip}]" if ":" in str(pod_ip) else pod_ip
+        port = 15671 if SSL_ENABLED else 15672
+        scheme = "https" if SSL_ENABLED else "http"
+        response = requests.get(
+            url=f"{scheme}://{host}:{port}/api/overview",
+            auth=(username, password),
+            verify=self.verify,
+            timeout=30,
+        )
+        if response.status_code != requests.codes.ok:
+            where = pod_name or pod_ip
+            raise Exception(
+                f"node {where} does not accept the password: status={response.status_code}"
+            )
+        return True
+
     @utils.timeout()
     def is_cluster_alive(self, wait_for):
         r = requests.get(
