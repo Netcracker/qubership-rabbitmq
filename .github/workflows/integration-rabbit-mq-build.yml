@@ -91,7 +91,7 @@ jobs:
           echo platforms=$platforms
 
       - name: Create Meta info (tags)
-        uses: netcracker/qubership-workflow-hub/actions/metadata-action@8d542a426ce561c7dce745f6b9cee068d1d7e101 #v2.0.10
+        uses: netcracker/qubership-workflow-hub/actions/metadata-action@4db2f6be38c74391f8206c813febc187f2b7afeb # v3.3.0
         id: meta
         with:
           ref: ${{ env.TECH_BRANCH }}
@@ -116,7 +116,7 @@ jobs:
           echo "Tags: ${{ needs.update-image-reference.outputs.tags }}"
           echo "Component: ${{ toJson(matrix.component) }}"
       - name: Docker
-        uses: netcracker/qubership-workflow-hub/actions/docker-action@8d542a426ce561c7dce745f6b9cee068d1d7e101 #v2.0.10
+        uses: netcracker/qubership-workflow-hub/actions/docker-action@4db2f6be38c74391f8206c813febc187f2b7afeb # v3.3.0
         with:
           ref: ${{ env.TECH_BRANCH }}
           component: ${{ toJson(matrix.component) }}
