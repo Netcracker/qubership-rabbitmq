@@ -1,4 +1,10 @@
-FROM ghcr.io/netcracker/qubership-docker-integration-tests:0.6.1@sha256:3e120933e6d5b516b8c85c58fdad7319915a7c33a9f9c3f9c90ccbacdc7b5fab
+# Package mirror overrides for internal builds. `docker build .` without arguments is unchanged.
+#   docker build --build-arg APK_REPO=https://mirror.example.com/alpine \
+#                --build-arg PIP_INDEX_URL=https://mirror.example.com/api/pypi/group/simple .
+FROM ghcr.io/netcracker/qubership-docker-integration-tests:0.6.5
+
+ARG APK_REPO=""
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
 USER root
 
@@ -11,6 +17,13 @@ ENV STATUS_CUSTOM_RESOURCE_GROUP=apps
 ENV STATUS_CUSTOM_RESOURCE_VERSION=v1
 ENV STATUS_CUSTOM_RESOURCE_PLURAL=deployments
 ENV STATUS_CUSTOM_RESOURCE_NAME=rabbitmq-integration-tests
+
+RUN set -eu; \
+    if [ -n "$APK_REPO" ]; then \
+      alpine_release="$(cat /etc/alpine-release)"; \
+      apk_mirror="${APK_REPO%/}/v${alpine_release%.*}"; \
+      printf '%s\n' "$apk_mirror/main" "$apk_mirror/community" > /etc/apk/repositories; \
+    fi
 
 RUN set -x && apk upgrade --no-cache --available
 

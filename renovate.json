@@ -1,27 +1,121 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "config:best-practices",
-    "schedule:weekly"
+    "github>Netcracker/renovate-config:base",
+    "github>Netcracker/renovate-config:github-actions",
+    "github>Netcracker/renovate-config:netcracker-dependencies",
+    "github>Netcracker/renovate-config:annotated-versions",
+    "github>Netcracker/renovate-config:apm"
   ],
+  "rebaseWhen": "behind-base-branch",
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "platformAutomerge": false,
   "packageRules": [
     {
-      "description": "Update Go version everywhere at once: build image, go.mod and GitHub Actions workflows",
-      "groupName": "Go",
+      "description": "Keep plain semver tags for container images: never pin a digest",
       "matchDatasources": [
-        "docker",
-        "github-tags",
-        "github-releases",
-        "golang-version",
-        "gomod"
+        "docker"
+      ],
+      "pinDigests": false
+    },
+    {
+      "description": "Never raise digest-only updates for container images",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest"
+      ],
+      "enabled": false
+    },
+    {
+      "description": [
+        "Requirements here use lower-bound ranges such as urllib3>=2.8.0,<3 that a new release still satisfies,",
+        "so the default replace strategy would never raise a PR: bump the lower bound instead."
+      ],
+      "matchDatasources": [
+        "pypi"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Update the Python dependencies of the operator, robot tests, backup daemon and monitoring together",
+      "groupName": "python packages",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
+      ]
+    },
+    {
+      "description": "Keep major Python updates out of the automerged group so they get a manual review",
+      "groupName": "major python packages",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ]
+    },
+    {
+      "description": [
+        "operator/build/requirements.txt caps setuptools below 81, because setuptools 81 drops pkg_resources:",
+        "hold the pins inside the Dockerfiles on the same line so the image and the requirements file agree."
+      ],
+      "matchDatasources": [
+        "pypi"
       ],
       "matchPackageNames": [
-        "go",
-        "golang",
-        "actions/go-versions",
-        "actions/setup-go"
-      ]
+        "setuptools"
+      ],
+      "allowedVersions": "<81"
+    },
+    {
+      "description": [
+        "Keep the operator image on the Python 3.10 line: allow 3.10.x patch updates",
+        "but leave a move to a newer minor release a deliberate manual change, since kopf and",
+        "kubernetes are pinned in operator/build/requirements.txt."
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Automerge non-major updates after all checks pass; major updates still need a manual review",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest",
+        "pinDigest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": [
+        "Keep the manual review that the apm preset requires for APM packages:",
+        "the rule above would otherwise automerge them, because it is applied after the presets."
+      ],
+      "matchDepTypes": [
+        "apm",
+        "apm-dev"
+      ],
+      "automerge": false
     }
   ],
   "customManagers": [
@@ -34,6 +128,19 @@
         "pipeline_branch:\\s+[\"'](?<currentDigest>[a-f0-9]+)[\"']\\s+#\\s*(?<currentValue>v\\S+)\\s+renovate:\\s+depName=(?<depName>\\S+)"
       ],
       "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "Update the Python packages that the Dockerfiles install directly, outside of a requirements.txt",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)(?<currentValue>(?:==|>=)[0-9][^\"]*)\""
+      ],
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "pep440",
+      "depTypeTemplate": "python-dockerfile-pin"
     }
   ]
 }

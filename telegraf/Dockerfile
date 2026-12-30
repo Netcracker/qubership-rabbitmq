@@ -1,11 +1,21 @@
-FROM telegraf:1.40.1-alpine@sha256:6606553b5019151de171984e9ce938eac859d6987aa5329c420597737bf1a9a0
+# Package mirror overrides for internal builds. `docker build .` without arguments is unchanged.
+#   docker build --build-arg APK_REPO=https://mirror.example.com/alpine \
+#                --build-arg PIP_INDEX_URL=https://mirror.example.com/api/pypi/group/simple .
+FROM telegraf:1.41.0-alpine
+
+ARG APK_REPO=""
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
 ENV RABBITMQ_MONITORING_HOME=/opt/rabbitmq-monitoring \
     MONITORING_LOGS=/tmp/monitoring/logs \
     USER_UID=1000
 
-RUN echo "https://dl-cdn.alpinelinux.org/alpine/v3.23/main" > /etc/apk/repositories && \
-    echo "https://dl-cdn.alpinelinux.org/alpine/v3.23/community" >> /etc/apk/repositories
+RUN set -eu; \
+    if [ -n "$APK_REPO" ]; then \
+      alpine_release="$(cat /etc/alpine-release)"; \
+      apk_mirror="${APK_REPO%/}/v${alpine_release%.*}"; \
+      printf '%s\n' "$apk_mirror/main" "$apk_mirror/community" > /etc/apk/repositories; \
+    fi
 
 RUN mkdir -p ${RABBITMQ_MONITORING_HOME}
 
@@ -23,7 +33,7 @@ RUN set -x \
 RUN set -x \
     && apk add --upgrade --no-cache openssl-dev cyrus-sasl-dev lz4-dev zlib-dev libsasl
 
-RUN rm /usr/lib/python3.12/EXTERNALLY-MANAGED
+RUN rm -f /usr/lib/python3*/EXTERNALLY-MANAGED
 
 # Install misc tools
 RUN set -x \

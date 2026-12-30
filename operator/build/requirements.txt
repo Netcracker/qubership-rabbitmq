@@ -1,7 +1,7 @@
 kopf==1.44.6
 kubernetes==21.7.0
-pykube-ng
-pyyaml
-click>=8.3.3
-urllib3>=2.8.0
-setuptools>=80.10.1
+pykube-ng>=23,<24
+pyyaml>=6,<7
+click>=8.3.3,<9
+urllib3>=2.8.0,<3
+setuptools>=80.10.1,<81

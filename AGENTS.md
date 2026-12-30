@@ -119,3 +119,17 @@ cluster, network partition, vhost down, queue corruption, memory/disk
 alarm, OOMKilled or CrashLoopBackOff pods, blocked publishers,
 .erlang.cookie or NFS errors, or a failed upgrade — apply the
 `troubleshoot-rabbitmq` skill.
+
+## Checks before finishing
+
+Before you report a feature, bug fix, or chart/configuration change as done,
+run the CI pipeline locally from the repository root:
+
+```sh
+act
+```
+
+- The command must exit with code `0`.
+- If it fails because of your change, fix the cause and run it again.
+- If it fails for an unrelated reason, or `act` or Docker is unavailable,
+  tell the user what failed or was not run. Do not skip it silently.
