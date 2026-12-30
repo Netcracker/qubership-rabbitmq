@@ -51,9 +51,10 @@ jobs:
           echo "EVENT_FORCE_CREATE=${EVENT_FORCE_CREATE}"
 
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.EVENT_TARGET_BRANCH }}
+          persist-credentials: false
 
       - name: Create or update tech branch
         id: update_tech_branch
@@ -65,9 +66,6 @@ jobs:
           echo "Target branch is: ${TARGET_BRANCH}"
           set -e
 
-          TECH_BRANCH="$TECH_BRANCH"
-          TARGET_BRANCH="$TARGET_BRANCH"
-
           git fetch origin "$TARGET_BRANCH"
 
           echo "Resetting $TECH_BRANCH to origin/$TARGET_BRANCH"
@@ -77,10 +75,11 @@ jobs:
           echo "target_branch=$TECH_BRANCH" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TECH_BRANCH }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Load Config
         id: load_config
@@ -112,9 +111,12 @@ jobs:
         component: ${{ fromJson(needs.update-image-reference.outputs.components) }}
     steps:
       - name: Debug tags and components
+        env:
+          TAGS: ${{ needs.update-image-reference.outputs.tags }}
+          COMPONENT: ${{ toJson(matrix.component) }}
         run: |
-          echo "Tags: ${{ needs.update-image-reference.outputs.tags }}"
-          echo "Component: ${{ toJson(matrix.component) }}"
+          echo "Tags: ${TAGS}"
+          echo "Component: ${COMPONENT}"
       - name: Docker
         uses: netcracker/qubership-workflow-hub/actions/docker-action@8d542a426ce561c7dce745f6b9cee068d1d7e101 #v2.0.10
         with:
