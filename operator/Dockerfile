@@ -34,7 +34,7 @@ RUN apk add --update --no-cache bash build-base apk-tools \
     && apk upgrade --no-cache --available \
     && apk add --no-cache binutils
 
-RUN python -m pip install --no-cache-dir --upgrade "pip>=26.0" "setuptools==80.10.1" "jaraco.context>=6.1.0" \
+RUN python -m pip install --no-cache-dir --upgrade "pip>=26.0" "setuptools==80.10.2" "jaraco.context>=6.1.0" \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY src /tmp/operator-tests/src

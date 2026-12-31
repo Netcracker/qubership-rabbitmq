@@ -40,7 +40,7 @@ RUN set -x \
     && apk add --upgrade --no-cache curl tini python3 apk-tools \
     && python3 -m ensurepip \
     && rm -r /usr/lib/python*/ensurepip \
-    && pip3 install --no-cache-dir --upgrade pip "setuptools==80.10.1" "jaraco.context>=6.1.0" \
+    && pip3 install --no-cache-dir --upgrade pip "setuptools==80.10.2" "jaraco.context>=6.1.0" \
     && pip3 install --no-cache-dir -r ${RABBITMQ_MONITORING_HOME}/requirements.txt \
     && chmod -R 777 ${RABBITMQ_MONITORING_HOME}/exec-scripts
 
